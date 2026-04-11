@@ -65,7 +65,10 @@ function processBatch(items, processor, batchSize = BATCH_SIZE) {
   for (let i = 0; i < items.length; i += batchSize) {
     const batch = items.slice(i, i + batchSize);
     const batchResults = processor(batch);
-    results.push(...batchResults);
+    // スプレッド演算子の代わりにconcatを使用してスタックオーバーフローを回避
+    for (const item of batchResults) {
+      results.push(item);
+    }
     
     // ガベージコレクションを促す
     if (global.gc) {
@@ -147,12 +150,18 @@ async function main() {
   const successfulIds = Object.keys(successful);
   console.log('\n成功ツイートの検証中...');
   const batchNotFound = processBatch(successfulIds, validateSuccessfulTweets);
-  notFound.push(...batchNotFound);
+  // スプレッド演算子の代わりにループを使用してスタックオーバーフローを回避
+  for (const id of batchNotFound) {
+    notFound.push(id);
+  }
   
   // 新規ツイートの検証（バッチ処理）
   console.log('\n新規ツイートの検証中...');
   const batchNewlyAdded = processBatch(allDownloadIds, validateNewTweets);
-  newlyAdded.push(...batchNewlyAdded);
+  // スプレッド演算子の代わりにループを使用してスタックオーバーフローを回避
+  for (const id of batchNewlyAdded) {
+    newlyAdded.push(id);
+  }
   
   // エラーファイルを保存
   console.log('\nエラーファイルを保存中...');
