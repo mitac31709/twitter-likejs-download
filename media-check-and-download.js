@@ -6,8 +6,12 @@ const { URL } = require('url');
 const { ErrorManager, ERROR_TYPES, determineErrorType } = require('./error-manager');
 
 const downloadsDir = path.join(__dirname, 'downloads');
-const MAX_CONCURRENT_DOWNLOADS = 5; // 同時ダウンロード数を制限
-const BATCH_SIZE = 100; // バッチサイズを小さくしてメモリ使用量を制限
+const MAX_CONCURRENT_DOWNLOADS = 2; // CDN・ローカル双方の負荷を抑える
+const BATCH_SIZE = 20; // ツイート単位の同時処理数（100だと接続が飽和しやすい）
+// メディア取得はツイート取得より速くなりがちなので、ログ実効レートに近いペース感で間隔を取る
+const BATCH_DELAY_MS = 5500;
+const IMAGE_REQUEST_GAP_MS = 700;
+const DOWNLOAD_429_MAX_RETRIES = 4;
 
 // エラー管理インスタンス
 const errorManager = new ErrorManager();
@@ -38,8 +42,19 @@ class ConcurrencyLimiter {
 
 const limiter = new ConcurrencyLimiter(MAX_CONCURRENT_DOWNLOADS);
 
-// 指定URLからファイルをダウンロード
-function downloadFile(url, dest) {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseRetryAfterSeconds(headers) {
+  const ra = headers && headers['retry-after'];
+  if (!ra) return null;
+  const n = parseInt(ra, 10);
+  return Number.isNaN(n) ? null : n;
+}
+
+// 指定URLからファイルをダウンロード（1回分）
+function downloadFileOnce(url, dest) {
   return new Promise((resolve, reject) => {
     const mod = url.startsWith('https') ? https : http;
     const file = fs.createWriteStream(dest);
@@ -66,6 +81,8 @@ function downloadFile(url, dest) {
         const error = new Error(`HTTP 429 Too Many Requests: ${url}`);
         error.statusCode = 429;
         error.isHttpError = true;
+        const sec = parseRetryAfterSeconds(response.headers);
+        error.retryAfterSeconds = sec != null ? sec : 45;
         fs.unlink(dest, () => reject(error));
         return;
       }
@@ -123,6 +140,24 @@ function downloadFile(url, dest) {
   });
 }
 
+async function downloadFile(url, dest, attempt = 0) {
+  if (IMAGE_REQUEST_GAP_MS > 0) {
+    await sleep(IMAGE_REQUEST_GAP_MS);
+  }
+  try {
+    await downloadFileOnce(url, dest);
+  } catch (e) {
+    if (e.statusCode === 429 && attempt < DOWNLOAD_429_MAX_RETRIES - 1) {
+      const sec = e.retryAfterSeconds != null ? e.retryAfterSeconds : 45;
+      const waitMs = sec * 1000 + attempt * 2000;
+      console.log(`429のため ${Math.round(waitMs / 1000)} 秒待って再試行 (${attempt + 1}/${DOWNLOAD_429_MAX_RETRIES}): ${url}`);
+      await sleep(waitMs);
+      return downloadFile(url, dest, attempt + 1);
+    }
+    throw e;
+  }
+}
+
 // メディアURLから保存ファイル名を推測
 function getFilenameFromUrl(url) {
   try {
@@ -131,6 +166,15 @@ function getFilenameFromUrl(url) {
   } catch {
     return null;
   }
+}
+
+// 画像URLに:origを追加（既に付いている場合はそのまま）
+function addOrigToImageUrl(url) {
+  if (!url) return url;
+  // 既に:origが付いている場合はそのまま返す
+  if (url.includes(':orig')) return url;
+  // 画像拡張子の後に:origを追加
+  return url + ':orig';
 }
 
 // ディレクトリ一覧を取得（メモリ効率化）
@@ -169,6 +213,10 @@ function processBatch(items, processor, batchSize = BATCH_SIZE) {
       // 進捗表示
       const progress = Math.min(i + batchSize, items.length);
       console.log(`処理進捗: ${progress}/${items.length} (${Math.round(progress/items.length*100)}%)`);
+
+      if (BATCH_DELAY_MS > 0 && progress < items.length) {
+        await sleep(BATCH_DELAY_MS);
+      }
     }
     resolve(results);
   });
@@ -242,23 +290,25 @@ async function processTweetDir(tweetId) {
       }
       const filePath = path.join(tweetDir, filename);
       if (!fs.existsSync(filePath)) {
-        console.log(`ダウンロード: ${media.image} → ${filePath}`);
+        // 画像URLに:origを追加
+        const imageUrlWithOrig = addOrigToImageUrl(media.image);
+        console.log(`ダウンロード: ${imageUrlWithOrig} → ${filePath}`);
         downloadTasks.push(
-          limiter.run(() => downloadFile(media.image, filePath))
+          limiter.run(() => downloadFile(imageUrlWithOrig, filePath))
             .then(() => {
-              console.log(`成功: ${media.image}`);
+              console.log(`成功: ${imageUrlWithOrig}`);
               downloadCount++;
               successCount++;
               // 成功した場合はエラーを削除（もし存在すれば）
               errorManager.removeError(tweetId);
             })
             .catch(e => {
-              console.log(`失敗: ${media.image} - ${e.message}`);
+              console.log(`失敗: ${imageUrlWithOrig} - ${e.message}`);
               errorCount++;
               // エラーを記録
               const errorType = determineErrorType(e);
               const errorDetails = { 
-                url: media.image,
+                url: imageUrlWithOrig,
                 message: e.message,
                 mediaType: 'photo',
                 filename: filename,
