@@ -10,3 +10,5 @@
 /cookies.txt
 /photos/
 /.old/
+/processed-tweets.json.old
+/ToHydrus/model.onnx
