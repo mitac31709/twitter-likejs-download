@@ -28,6 +28,9 @@ let shapeFullTweet = 0;     // author,createdAt,description,...,media,statistics
 let shapeLightTweet = 0;    // author,createdAt,description,...,mediaCount,statistics
 let shapeStatusOnly = 0;    // status,statusMetadata,statusUpdatedAt
 
+// STATUS_ONLY のツイートIDを保存する配列
+const statusOnlyTweetIds = [];
+
 // フォーマット別のバリエーションを簡易カウント（キー集合の文字列表現で集計）
 // 上記 3 パターン以外のみ集計し、「例外フォーマット」として確認できるようにする
 const topLevelShapeCounts = {};
@@ -116,6 +119,8 @@ for (const tweetId of tweetDirs) {
       shapeLightTweet += 1;
     } else if (shapeKey === STATUS_ONLY_KEYS) {
       shapeStatusOnly += 1;
+      // STATUS_ONLY のツイートIDを記録
+      statusOnlyTweetIds.push(tweetId);
     } else {
       // 想定外フォーマットのみマップに積む
       topLevelShapeCounts[shapeKey] = (topLevelShapeCounts[shapeKey] || 0) + 1;
@@ -172,6 +177,16 @@ if (Object.keys(topLevelShapeCounts).length > 0) {
     .forEach(([shape, count]) => {
       console.log(`  件数=${count}  キー構成=[${shape}]`);
     });
+}
+
+// STATUS_ONLY のツイートIDリストを保存
+const STATUS_ONLY_OUTPUT_FILE = path.join(__dirname, 'status-only-tweets.json');
+if (statusOnlyTweetIds.length > 0) {
+  fs.writeFileSync(STATUS_ONLY_OUTPUT_FILE, JSON.stringify(statusOnlyTweetIds, null, 2), 'utf8');
+  console.log(`[analyze-downloads-format] STATUS_ONLY のツイートIDリストを保存しました: ${STATUS_ONLY_OUTPUT_FILE} (${statusOnlyTweetIds.length}件)`);
+  console.log(`[analyze-downloads-format] 再ダウンロードするには: node user-analysis/redownload-status-only.js`);
+} else {
+  console.log('[analyze-downloads-format] STATUS_ONLY フォーマットのツイートは見つかりませんでした。');
 }
 
 console.log('[analyze-downloads-format] 解析完了');
