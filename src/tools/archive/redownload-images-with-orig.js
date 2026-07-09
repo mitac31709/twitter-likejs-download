@@ -3,9 +3,10 @@ const path = require('path');
 const https = require('https');
 const http = require('http');
 const { URL } = require('url');
-const { ErrorManager, ERROR_TYPES, determineErrorType } = require('./error-manager');
+const paths = require('../../lib/paths');
+const { ErrorManager, ERROR_TYPES, determineErrorType } = require('../../lib/error-manager');
 
-const downloadsDir = path.join(__dirname, 'downloads');
+const downloadsDir = paths.DOWNLOADS_DIR;
 const MAX_CONCURRENT_DOWNLOADS = 2;
 const BATCH_SIZE = 20;
 const BATCH_DELAY_MS = 5500;

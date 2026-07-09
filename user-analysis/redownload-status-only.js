@@ -1,26 +1,18 @@
 const fs = require('fs-extra');
 const path = require('path');
-const { TwitterDL } = require('twitter-downloader');
-const { ErrorManager, ERROR_TYPES, determineErrorType } = require('../error-manager');
+const { ErrorManager, ERROR_TYPES, determineErrorType } = require('../src/lib/error-manager');
+const { getPipelineConfig } = require('../src/lib/config');
+const { fetchTweetById } = require('../src/lib/twitter/client');
+const { toTweetDataJson } = require('../src/lib/twitter/normalize');
+const statusRepo = require('../src/lib/repositories/tweet-status');
+const paths = require('../src/lib/paths');
 
-// 設定ファイルのパス
-const CONFIG_FILE_PATH = path.join(__dirname, '..', 'config.json');
-
-// 設定
 let CONFIG = {
-  processedTweetsFile: path.join(__dirname, '..', 'processed-tweets.json'),
-  outputDir: path.join(__dirname, '..', 'downloads'),
-  logFile: path.join(__dirname, '..', 'download-log.txt'),
-  // 一度に処理するツイート数の制限（レート制限対策）
+  ...getPipelineConfig(),
+  outputDir: paths.DOWNLOADS_DIR,
   batchSize: 50,
-  // バッチ間の待機時間（ミリ秒）
   batchDelay: 5000,
-  // レート制限時の待機時間（ミリ秒）- デフォルトで15分
-  rateLimitWaitTime: 15 * 60 * 1000,
-  // レート制限時の最大再試行回数
   maxRateLimitRetries: 3,
-  // Twitter認証用Cookie（レート制限緩和のため）
-  cookie: null
 };
 
 // エラー管理インスタンス
@@ -37,34 +29,10 @@ let progressInfo = {
   startTime: null
 };
 
-// 設定ファイルから設定を読み込む
+// 設定（.env + config.json）
 function loadConfig() {
-  try {
-    if (fs.existsSync(CONFIG_FILE_PATH)) {
-      const configData = fs.readJSONSync(CONFIG_FILE_PATH);
-      
-      // ダウンロード設定を適用
-      if (configData.downloadSettings) {
-        CONFIG.batchSize = configData.downloadSettings.batchSize || CONFIG.batchSize;
-        CONFIG.batchDelay = configData.downloadSettings.batchDelay || CONFIG.batchDelay;
-        CONFIG.rateLimitWaitTime = configData.downloadSettings.rateLimitWaitTime || CONFIG.rateLimitWaitTime;
-        CONFIG.maxRateLimitRetries = configData.downloadSettings.maxRateLimitRetries || CONFIG.maxRateLimitRetries;
-      }
-      
-      // Twitter認証用Cookieを読み込む（レート制限緩和のため）
-      if (configData.twitterCredentials) {
-        if (configData.twitterCredentials.cookie) {
-          CONFIG.cookie = configData.twitterCredentials.cookie;
-          log('Twitter Cookieが設定ファイルから読み込まれました（レート制限緩和のため）');
-        }
-      }
-      
-      return true;
-    }
-  } catch (error) {
-    console.error(`設定ファイルの読み込みに失敗しました: ${error.message}`);
-  }
-  return false;
+  CONFIG = { ...CONFIG, ...getPipelineConfig(), outputDir: paths.DOWNLOADS_DIR };
+  return true;
 }
 
 // ログ関数
@@ -113,22 +81,18 @@ function updateProgress(currentIndex, total, tweetId = null) {
 
 // 処理済みツイートの読み込み
 async function loadProcessedTweets() {
-  try {
-    if (await fs.pathExists(CONFIG.processedTweetsFile)) {
-      return await fs.readJSON(CONFIG.processedTweetsFile);
-    }
-  } catch (error) {
-    log(`処理済みツイートファイルの読み込みに失敗しました: ${error.message}`);
-  }
-  return { successful: {}, failed: {}, noMedia: {} };
+  return statusRepo.loadProcessedSnapshot();
 }
 
-// 処理済みツイートの保存
 async function saveProcessedTweets(processed) {
-  try {
-    await fs.writeJSON(CONFIG.processedTweetsFile, processed, { spaces: 2 });
-  } catch (error) {
-    log(`処理済みツイートファイルの保存に失敗しました: ${error.message}`);
+  for (const [id, ts] of Object.entries(processed.successful || {})) {
+    statusRepo.setStatus(id, 'successful');
+  }
+  for (const [id] of Object.entries(processed.failed || {})) {
+    statusRepo.setStatus(id, 'failed');
+  }
+  for (const [id] of Object.entries(processed.noMedia || {})) {
+    statusRepo.setStatus(id, 'no_media');
   }
 }
 
@@ -138,17 +102,14 @@ async function downloadTweet(tweetId, retryCount = 0) {
   const outputPath = path.join(CONFIG.outputDir, tweetId);
 
   try {
-    // TwitterDL でツイート情報を取得（Cookieを使用してレート制限を緩和）
-    const options = CONFIG.cookie ? { cookie: CONFIG.cookie } : undefined;
-    const res = await TwitterDL(tweetUrl, options);
+    const res = await fetchTweetById(tweetId);
 
-    if (res.status !== 'success') {
-      const message = res.message || 'Unknown error';
+    if (!res.ok) {
+      const message = res.error || 'Unknown error';
       const error = new Error(message);
-      const isGuestTokenError = message.includes('Failed to get Guest Token');
+      const isRateLimit = message.includes('429') || message.includes('Rate limit');
 
-      // Guest Token が取れない場合は、実質的にレート制限扱いとして再試行させる
-      if (isGuestTokenError && retryCount < CONFIG.maxRateLimitRetries) {
+      if (isRateLimit && retryCount < CONFIG.maxRateLimitRetries) {
         return {
           success: false,
           noMedia: false,
@@ -159,16 +120,12 @@ async function downloadTweet(tweetId, retryCount = 0) {
         };
       }
 
-      const errorType = determineErrorType(error, message) || ERROR_TYPES.RATE_LIMIT;
-
-      // エラーを記録
-      errorManager.addError(tweetId, errorType, {
+      errorManager.addError(tweetId, determineErrorType(error, message) || ERROR_TYPES.RATE_LIMIT, {
         message,
         tweetId,
         tweetUrl,
       });
 
-      // それ以外のケースは通常の失敗として扱う
       return {
         success: false,
         noMedia: false,
@@ -178,7 +135,7 @@ async function downloadTweet(tweetId, retryCount = 0) {
       };
     }
 
-    const tweetData = res.result;
+    const tweetData = toTweetDataJson(res.record);
 
     // 出力ディレクトリ作成
     await fs.ensureDir(outputPath);

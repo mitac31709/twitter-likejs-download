@@ -1,220 +1,127 @@
 const fs = require('fs-extra');
 const path = require('path');
-const https = require('https');
-const http = require('http');
-const { URL } = require('url');
-const { ErrorManager, ERROR_TYPES, determineErrorType } = require('./error-manager');
+const { ErrorManager, ERROR_TYPES, determineErrorType } = require('../lib/error-manager');
+const paths = require('../lib/paths');
+const statusRepo = require('../lib/repositories/tweet-status');
+const tweetsRepo = require('../lib/repositories/tweets');
+const mediaRepo = require('../lib/repositories/media');
+const {
+  ConcurrencyLimiter,
+  downloadFile,
+  getFilenameFromUrl,
+  addOrigToImageUrl,
+  pickBestVideoEntry,
+  MAX_CONCURRENT_DOWNLOADS,
+  envPositiveInt,
+} = require('../lib/media-download');
 
-const downloadsDir = path.join(__dirname, 'downloads');
-const MAX_CONCURRENT_DOWNLOADS = 2; // CDN・ローカル双方の負荷を抑える
-const BATCH_SIZE = 20; // ツイート単位の同時処理数（100だと接続が飽和しやすい）
-// メディア取得はツイート取得より速くなりがちなので、ログ実効レートに近いペース感で間隔を取る
-const BATCH_DELAY_MS = 5500;
-const IMAGE_REQUEST_GAP_MS = 700;
-const DOWNLOAD_429_MAX_RETRIES = 4;
+const downloadsDir = paths.DOWNLOADS_DIR;
+const BATCH_SIZE = envPositiveInt('MEDIA_DOWNLOAD_BATCH_SIZE', 24);
+const BATCH_DELAY_MS = 0;
+const IMAGE_REQUEST_GAP_MS = (() => {
+  if (process.env.MEDIA_DOWNLOAD_GAP_MS === undefined || process.env.MEDIA_DOWNLOAD_GAP_MS === '') return 0;
+  const v = parseInt(process.env.MEDIA_DOWNLOAD_GAP_MS, 10);
+  return Number.isFinite(v) && v >= 0 ? v : 0;
+})();
+const FAILED_MEDIA_SAVE_EVERY_N_BATCHES = Math.max(1, envPositiveInt('MEDIA_DOWNLOAD_SAVE_FAILED_EVERY', 5));
+const VERBOSE_FILE_LOGS = process.env.MEDIA_DOWNLOAD_VERBOSE === '1';
 
-// エラー管理インスタンス
-const errorManager = new ErrorManager();
-
-// 並列制御用のクラス
-class ConcurrencyLimiter {
-  constructor(maxConcurrency) {
-    this.maxConcurrency = maxConcurrency;
-    this.running = 0;
-    this.queue = [];
-  }
-
-  async run(fn) {
-    if (this.running >= this.maxConcurrency) {
-      await new Promise(resolve => this.queue.push(resolve));
-    }
-    this.running++;
-    try {
-      return await fn();
-    } finally {
-      this.running--;
-      if (this.queue.length > 0) {
-        this.queue.shift()();
-      }
-    }
-  }
+function vlog(...args) {
+  if (VERBOSE_FILE_LOGS) console.log(...args);
 }
 
+const errorManager = new ErrorManager();
 const limiter = new ConcurrencyLimiter(MAX_CONCURRENT_DOWNLOADS);
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function parseRetryAfterSeconds(headers) {
-  const ra = headers && headers['retry-after'];
-  if (!ra) return null;
-  const n = parseInt(ra, 10);
-  return Number.isNaN(n) ? null : n;
+function mediaFailureKey(tweetId, filename) {
+  return `${tweetId}|${filename}`;
 }
 
-// 指定URLからファイルをダウンロード（1回分）
-function downloadFileOnce(url, dest) {
-  return new Promise((resolve, reject) => {
-    const mod = url.startsWith('https') ? https : http;
-    const file = fs.createWriteStream(dest);
-    
-    const request = mod.get(url, (response) => {
-      // HTTPステータスコードの詳細な処理
-      if (response.statusCode === 404) {
-        const error = new Error(`HTTP 404 Not Found: ${url}`);
-        error.statusCode = 404;
-        error.isHttpError = true;
-        fs.unlink(dest, () => reject(error));
-        return;
-      }
-      
-      if (response.statusCode === 403) {
-        const error = new Error(`HTTP 403 Forbidden: ${url}`);
-        error.statusCode = 403;
-        error.isHttpError = true;
-        fs.unlink(dest, () => reject(error));
-        return;
-      }
-      
-      if (response.statusCode === 429) {
-        const error = new Error(`HTTP 429 Too Many Requests: ${url}`);
-        error.statusCode = 429;
-        error.isHttpError = true;
-        const sec = parseRetryAfterSeconds(response.headers);
-        error.retryAfterSeconds = sec != null ? sec : 45;
-        fs.unlink(dest, () => reject(error));
-        return;
-      }
-      
-      if (response.statusCode === 401) {
-        const error = new Error(`HTTP 401 Unauthorized: ${url}`);
-        error.statusCode = 401;
-        error.isHttpError = true;
-        fs.unlink(dest, () => reject(error));
-        return;
-      }
-      
-      if (response.statusCode >= 400 && response.statusCode < 500) {
-        const error = new Error(`HTTP ${response.statusCode} Client Error: ${url}`);
-        error.statusCode = response.statusCode;
-        error.isHttpError = true;
-        fs.unlink(dest, () => reject(error));
-        return;
-      }
-      
-      if (response.statusCode >= 500) {
-        const error = new Error(`HTTP ${response.statusCode} Server Error: ${url}`);
-        error.statusCode = response.statusCode;
-        error.isHttpError = true;
-        fs.unlink(dest, () => reject(error));
-        return;
-      }
-      
-      if (response.statusCode !== 200) {
-        const error = new Error(`HTTP ${response.statusCode} Unknown Error: ${url}`);
-        error.statusCode = response.statusCode;
-        error.isHttpError = true;
-        fs.unlink(dest, () => reject(error));
-        return;
-      }
-      
-      // 成功時はファイルに書き込み
-      response.pipe(file);
-      file.on('finish', () => file.close(resolve));
-    });
-    
-    // ネットワークエラーの処理
-    request.on('error', (err) => {
-      // エラー時はファイルを削除
-      fs.unlink(dest, () => reject(err));
-    });
-    
-    // タイムアウトの設定（30秒）
-    request.setTimeout(30000, () => {
-      const error = new Error(`Request timeout: ${url}`);
-      error.isTimeout = true;
-      request.destroy();
-      fs.unlink(dest, () => reject(error));
-    });
-  });
-}
-
-async function downloadFile(url, dest, attempt = 0) {
-  if (IMAGE_REQUEST_GAP_MS > 0) {
-    await sleep(IMAGE_REQUEST_GAP_MS);
+async function loadFailedMedia() {
+  const failures = mediaRepo.loadAllFailures();
+  const failed = {};
+  const success = {};
+  for (const [key, val] of Object.entries(failures)) {
+    failed[key.replace('/', '|')] = val.updated_at;
   }
-  try {
-    await downloadFileOnce(url, dest);
-  } catch (e) {
-    if (e.statusCode === 429 && attempt < DOWNLOAD_429_MAX_RETRIES - 1) {
-      const sec = e.retryAfterSeconds != null ? e.retryAfterSeconds : 45;
-      const waitMs = sec * 1000 + attempt * 2000;
-      console.log(`429のため ${Math.round(waitMs / 1000)} 秒待って再試行 (${attempt + 1}/${DOWNLOAD_429_MAX_RETRIES}): ${url}`);
-      await sleep(waitMs);
-      return downloadFile(url, dest, attempt + 1);
-    }
-    throw e;
-  }
+  return { failed, success };
 }
 
-// メディアURLから保存ファイル名を推測
-function getFilenameFromUrl(url) {
-  try {
-    const u = new URL(url);
-    return path.basename(u.pathname);
-  } catch {
-    return null;
-  }
+async function saveFailedMedia() {
+  /* SQLite に即時反映 */
 }
 
-// 画像URLに:origを追加（既に付いている場合はそのまま）
-function addOrigToImageUrl(url) {
-  if (!url) return url;
-  // 既に:origが付いている場合はそのまま返す
-  if (url.includes(':orig')) return url;
-  // 画像拡張子の後に:origを追加
-  return url + ':orig';
+function getRecordedMediaSkipReason(failedMedia, key) {
+  if (failedMedia.failed[key]) return 'failed';
+  if (failedMedia.success[key]) return 'success';
+  const parts = key.split('|');
+  if (parts.length === 2 && mediaRepo.getFailure(parts[0], parts[1])) return 'failed';
+  return null;
 }
 
-// ディレクトリ一覧を取得（メモリ効率化）
 function getTweetIds() {
+  const fromDb = statusRepo.getSuccessfulIdsWithMedia();
+  if (fromDb.length > 0) return fromDb;
   const ids = [];
   try {
-    const entries = fs.readdirSync(downloadsDir);
-    for (const entry of entries) {
-      const fullPath = path.join(downloadsDir, entry);
-      if (fs.statSync(fullPath).isDirectory()) {
-        ids.push(entry);
-      }
+    for (const d of fs.readdirSync(downloadsDir, { withFileTypes: true })) {
+      if (d.isDirectory()) ids.push(d.name);
     }
-  } catch (error) {
-    console.error(`downloadsディレクトリの読み込みエラー: ${error.message}`);
+  } catch (e) {
+    console.error(`downloads 読み込みエラー: ${e.message}`);
   }
   return ids;
 }
 
+/* --- removed duplicate download helpers; see ../lib/media-download.js --- */
+
 // バッチ処理でメモリ使用量を制限
-function processBatch(items, processor, batchSize = BATCH_SIZE) {
+// failedMedia を渡した場合、バッチ完了後に各ツイートが返した failedMediaEntries をマージする。
+// ディスク保存は N バッチごと＋最終バッチで行い I/O を抑える。
+function processBatch(items, processor, batchSize = BATCH_SIZE, failedMedia = null) {
   return new Promise(async (resolve) => {
     const results = [];
+    let batchIndex = 0;
     for (let i = 0; i < items.length; i += batchSize) {
       const batch = items.slice(i, i + batchSize);
       console.log(`バッチ処理中: ${i + 1}-${Math.min(i + batchSize, items.length)}/${items.length}`);
       
       const batchResults = await Promise.all(batch.map(processor));
-      results.push(...batchResults);
-      
-      // ガベージコレクションを促す
-      if (global.gc) {
-        global.gc();
+      batchIndex++;
+      if (failedMedia) {
+        for (const r of batchResults) {
+          if (r.successMediaEntries && typeof r.successMediaEntries === 'object') {
+            Object.assign(failedMedia.success, r.successMediaEntries);
+            for (const k of Object.keys(r.successMediaEntries)) {
+              delete failedMedia.failed[k];
+            }
+          }
+          if (r.failedMediaEntries && typeof r.failedMediaEntries === 'object') {
+            Object.assign(failedMedia.failed, r.failedMediaEntries);
+            for (const k of Object.keys(r.failedMediaEntries)) {
+              delete failedMedia.success[k];
+            }
+          }
+        }
+        const isLast = i + batchSize >= items.length;
+        if (isLast || batchIndex % FAILED_MEDIA_SAVE_EVERY_N_BATCHES === 0) {
+          await saveFailedMedia(failedMedia);
+        }
       }
+      results.push(...batchResults);
+
+      const batchHadNetwork = batchResults.some((r) => r.networkTouched === true);
       
       // 進捗表示
       const progress = Math.min(i + batchSize, items.length);
       console.log(`処理進捗: ${progress}/${items.length} (${Math.round(progress/items.length*100)}%)`);
 
-      if (BATCH_DELAY_MS > 0 && progress < items.length) {
+      // 既存ファイルのみでスキップしたバッチは遅延なし（高速に次へ）
+      if (BATCH_DELAY_MS > 0 && progress < items.length && batchHadNetwork) {
         await sleep(BATCH_DELAY_MS);
       }
     }
@@ -222,7 +129,19 @@ function processBatch(items, processor, batchSize = BATCH_SIZE) {
   });
 }
 
-async function processTweetDir(tweetId) {
+async function processTweetDir(tweetId, failedMedia) {
+  const failedMediaEntries = {};
+  const successMediaEntries = {};
+
+  function recordMediaDownloadFailure(filename) {
+    failedMediaEntries[mediaFailureKey(tweetId, filename)] = new Date().toISOString();
+    mediaRepo.recordFailure(tweetId, filename, 'failed');
+  }
+
+  function recordMediaDownloadSuccess(filename) {
+    successMediaEntries[mediaFailureKey(tweetId, filename)] = new Date().toISOString();
+  }
+
   // エラーが発生しているツイートの処理
   if (errorManager.hasError(tweetId)) {
     const error = errorManager.getError(tweetId);
@@ -233,45 +152,35 @@ async function processTweetDir(tweetId) {
       console.log(`エラーが発生したツイートを再試行: ${tweetId} (${error.type}, 再試行回数: ${retryCount})`);
     } else {
       console.log(`エラーが発生したツイートをスキップ: ${tweetId} (${error.type}, 再試行回数上限: ${retryCount})`);
-      return { tweetId, status: 'skipped', reason: 'max_retry_exceeded', retryCount };
+      return { tweetId, status: 'skipped', reason: 'max_retry_exceeded', retryCount, networkTouched: false };
     }
   }
 
   const tweetDir = path.join(downloadsDir, tweetId);
-  const tweetDataPath = path.join(tweetDir, 'tweet-data.json');
-  const tweetIdJsonPath = path.join(tweetDir, tweetId + '.json');
-  let jsonPath = null;
-  
-  if (fs.existsSync(tweetDataPath)) {
-    jsonPath = tweetDataPath;
-  } else if (fs.existsSync(tweetIdJsonPath)) {
-    jsonPath = tweetIdJsonPath;
-  } else {
-    // JSONファイルが見つからない場合はエラーとして記録
-    errorManager.addError(tweetId, ERROR_TYPES.JSON_PARSE_ERROR, { 
-      message: 'JSON file not found',
-      paths: [tweetDataPath, tweetIdJsonPath],
-      tweetId: tweetId
-    });
-    console.log(`JSONファイルが見つかりません: ${tweetId}`);
-    return { tweetId, status: 'error', reason: 'json_not_found' };
-  }
-  
-  let data;
-  try {
-    data = fs.readJSONSync(jsonPath);
-  } catch (e) {
-    errorManager.addError(tweetId, ERROR_TYPES.JSON_PARSE_ERROR, { 
-      message: e.message,
-      path: jsonPath,
-      tweetId: tweetId
-    });
-    console.log(`JSON読み込み失敗: ${jsonPath}`);
-    return { tweetId, status: 'error', reason: 'json_parse_error' };
+  let data = tweetsRepo.getTweetRecord(tweetId);
+  if (!data) {
+    const tweetDataPath = path.join(tweetDir, 'tweet-data.json');
+    const tweetIdJsonPath = path.join(tweetDir, `${tweetId}.json`);
+    let jsonPath = null;
+    if (fs.existsSync(tweetDataPath)) jsonPath = tweetDataPath;
+    else if (fs.existsSync(tweetIdJsonPath)) jsonPath = tweetIdJsonPath;
+    if (!jsonPath) {
+      errorManager.addError(tweetId, ERROR_TYPES.JSON_PARSE_ERROR, {
+        message: 'JSON file not found',
+        tweetId,
+      });
+      return { tweetId, status: 'error', reason: 'json_not_found', networkTouched: false };
+    }
+    try {
+      data = fs.readJSONSync(jsonPath);
+    } catch (e) {
+      errorManager.addError(tweetId, ERROR_TYPES.JSON_PARSE_ERROR, { message: e.message, tweetId });
+      return { tweetId, status: 'error', reason: 'json_parse_error', networkTouched: false };
+    }
   }
   
   if (!data.media || !Array.isArray(data.media)) {
-    return { tweetId, status: 'skipped', reason: 'no_media' };
+    return { tweetId, status: 'skipped', reason: 'no_media', networkTouched: false };
   }
   
   const downloadTasks = [];
@@ -290,21 +199,34 @@ async function processTweetDir(tweetId) {
       }
       const filePath = path.join(tweetDir, filename);
       if (!fs.existsSync(filePath)) {
+        const failKey = mediaFailureKey(tweetId, filename);
+        const recordedSkip = getRecordedMediaSkipReason(failedMedia, failKey);
+        if (recordedSkip) {
+          vlog(
+            recordedSkip === 'failed'
+              ? `過去に失敗したメディアのためスキップ: ${tweetId} / ${filename}`
+              : `取得済み記録 (success) のためスキップ: ${tweetId} / ${filename}`
+          );
+          skipCount++;
+          continue;
+        }
         // 画像URLに:origを追加
         const imageUrlWithOrig = addOrigToImageUrl(media.image);
         console.log(`ダウンロード: ${imageUrlWithOrig} → ${filePath}`);
         downloadTasks.push(
-          limiter.run(() => downloadFile(imageUrlWithOrig, filePath))
+          limiter.run(() => downloadFile(imageUrlWithOrig, filePath, 0, IMAGE_REQUEST_GAP_MS))
             .then(() => {
-              console.log(`成功: ${imageUrlWithOrig}`);
+              vlog(`成功: ${imageUrlWithOrig}`);
               downloadCount++;
               successCount++;
+              recordMediaDownloadSuccess(filename);
               // 成功した場合はエラーを削除（もし存在すれば）
               errorManager.removeError(tweetId);
             })
             .catch(e => {
               console.log(`失敗: ${imageUrlWithOrig} - ${e.message}`);
               errorCount++;
+              recordMediaDownloadFailure(filename);
               // エラーを記録
               const errorType = determineErrorType(e);
               const errorDetails = { 
@@ -335,14 +257,14 @@ async function processTweetDir(tweetId) {
             })
         );
       } else {
-        console.log(`既に存在: ${filePath}`);
+        vlog(`既に存在: ${filePath}`);
+        recordMediaDownloadSuccess(filename);
         skipCount++;
       }
     } else if (media.type === 'video' && Array.isArray(media.videos)) {
-      // 一番高画質の動画を選ぶ
-      const sorted = media.videos.slice().sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-      if (sorted.length > 0) {
-        const url = sorted[0].url;
+      const bestVideo = pickBestVideoEntry(media.videos);
+      if (bestVideo && bestVideo.url) {
+        const url = bestVideo.url;
         const filename = getFilenameFromUrl(url);
         if (!filename) {
           console.log(`動画ファイル名を取得できません: ${url}`);
@@ -351,28 +273,40 @@ async function processTweetDir(tweetId) {
         }
         const filePath = path.join(tweetDir, filename);
         if (!fs.existsSync(filePath)) {
+          const failKey = mediaFailureKey(tweetId, filename);
+          const recordedSkip = getRecordedMediaSkipReason(failedMedia, failKey);
+          if (recordedSkip) {
+            vlog(
+              recordedSkip === 'failed'
+                ? `過去に失敗したメディアのためスキップ: ${tweetId} / ${filename}`
+                : `取得済み記録 (success) のためスキップ: ${tweetId} / ${filename}`
+            );
+            skipCount++;
+          } else {
           console.log(`ダウンロード: ${url} → ${filePath}`);
           downloadTasks.push(
-            limiter.run(() => downloadFile(url, filePath))
+            limiter.run(() => downloadFile(url, filePath, 0, IMAGE_REQUEST_GAP_MS))
               .then(() => {
-                console.log(`成功: ${url}`);
+                vlog(`成功: ${url}`);
                 downloadCount++;
                 successCount++;
+                recordMediaDownloadSuccess(filename);
                 // 成功した場合はエラーを削除（もし存在すれば）
                 errorManager.removeError(tweetId);
               })
               .catch(e => {
                 console.log(`失敗: ${url} - ${e.message}`);
                 errorCount++;
+                recordMediaDownloadFailure(filename);
                 // エラーを記録
                 const errorType = determineErrorType(e);
-                const errorDetails = { 
+                const errorDetails = {
                   url: url,
                   message: e.message,
                   mediaType: 'video',
                   filename: filename,
                   filePath: filePath,
-                  bitrate: sorted[0].bitrate,
+                  bitrate: bestVideo.bitrate,
                   tweetId: tweetId
                 };
                 
@@ -394,8 +328,10 @@ async function processTweetDir(tweetId) {
                 }
               })
           );
+          }
         } else {
-          console.log(`既に存在: ${filePath}`);
+          vlog(`既に存在: ${filePath}`);
+          recordMediaDownloadSuccess(filename);
           skipCount++;
         }
       } else {
@@ -408,22 +344,34 @@ async function processTweetDir(tweetId) {
         if (coverName) {
           const coverPath = path.join(tweetDir, coverName);
           if (!fs.existsSync(coverPath)) {
+            const coverFailKey = mediaFailureKey(tweetId, coverName);
+            const coverRecordedSkip = getRecordedMediaSkipReason(failedMedia, coverFailKey);
+            if (coverRecordedSkip) {
+              vlog(
+                coverRecordedSkip === 'failed'
+                  ? `過去に失敗したメディアのためスキップ: ${tweetId} / ${coverName}`
+                  : `取得済み記録 (success) のためスキップ: ${tweetId} / ${coverName}`
+              );
+              skipCount++;
+            } else {
             console.log(`ダウンロード: ${media.cover} → ${coverPath}`);
             downloadTasks.push(
-              limiter.run(() => downloadFile(media.cover, coverPath))
+              limiter.run(() => downloadFile(media.cover, coverPath, 0, IMAGE_REQUEST_GAP_MS))
                 .then(() => {
-                  console.log(`成功: ${media.cover}`);
+                  vlog(`成功: ${media.cover}`);
                   downloadCount++;
                   successCount++;
+                  recordMediaDownloadSuccess(coverName);
                   // 成功した場合はエラーを削除（もし存在すれば）
                   errorManager.removeError(tweetId);
                 })
                 .catch(e => {
                   console.log(`失敗: ${media.cover} - ${e.message}`);
                   errorCount++;
+                  recordMediaDownloadFailure(coverName);
                   // エラーを記録
                   const errorType = determineErrorType(e);
-                  const errorDetails = { 
+                  const errorDetails = {
                     url: media.cover,
                     message: e.message,
                     mediaType: 'video_cover',
@@ -450,8 +398,10 @@ async function processTweetDir(tweetId) {
                   }
                 })
             );
+            }
           } else {
-            console.log(`既に存在: ${coverPath}`);
+            vlog(`既に存在: ${coverPath}`);
+            recordMediaDownloadSuccess(coverName);
             skipCount++;
           }
         } else {
@@ -469,21 +419,42 @@ async function processTweetDir(tweetId) {
     await Promise.all(downloadTasks);
   }
   
-  return { 
-    tweetId, 
-    status: 'completed', 
-    downloads: downloadCount, 
+  const networkTouched = downloadTasks.length > 0;
+
+  return {
+    tweetId,
+    status: 'completed',
+    downloads: downloadCount,
     errors: errorCount,
     successes: successCount,
-    skips: skipCount
+    skips: skipCount,
+    networkTouched,
+    failedMediaEntries: Object.keys(failedMediaEntries).length > 0 ? failedMediaEntries : undefined,
+    successMediaEntries: Object.keys(successMediaEntries).length > 0 ? successMediaEntries : undefined,
   };
 }
 
 async function main() {
   console.log('=== メディアチェック・ダウンロード処理開始 ===');
-  
+  if (!VERBOSE_FILE_LOGS) {
+    console.log('（ヒント: ファイル単位ログを出すには MEDIA_DOWNLOAD_VERBOSE=1）');
+  }
+  console.log(
+    `設定: 同時DL=${MAX_CONCURRENT_DOWNLOADS}, バッチ=${BATCH_SIZE}, 画像ギャップ=${IMAGE_REQUEST_GAP_MS}ms, 失敗記録保存=1/${FAILED_MEDIA_SAVE_EVERY_N_BATCHES}バッチ`
+  );
+
   // バッチモードを有効化
   errorManager.setBatchMode(true);
+
+  const failedMedia = await loadFailedMedia();
+  const recordedFailures = Object.keys(failedMedia.failed).length;
+  const recordedSuccess = Object.keys(failedMedia.success || {}).length;
+  if (recordedFailures > 0) {
+    console.log(`過去に失敗したメディアの記録: ${recordedFailures} 件（該当キーはダウンロードをスキップします）`);
+  }
+  if (recordedSuccess > 0) {
+    console.log(`取得済みメディアの記録 (success): ${recordedSuccess} 件（該当キーはダウンロードをスキップします）`);
+  }
   
   const tweetIds = getTweetIds();
   console.log(`処理対象ツイート数: ${tweetIds.length}`);
@@ -494,8 +465,18 @@ async function main() {
   }
   
   // バッチ処理でツイートを処理
-  const results = await processBatch(tweetIds, processTweetDir);
-  
+  let results;
+  try {
+    results = await processBatch(
+      tweetIds,
+      (tweetId) => processTweetDir(tweetId, failedMedia),
+      BATCH_SIZE,
+      failedMedia
+    );
+  } finally {
+    await saveFailedMedia(failedMedia);
+  }
+
   // エラーファイルを保存
   console.log('\nエラーファイルを保存中...');
   errorManager.saveErrors();
@@ -530,13 +511,13 @@ async function main() {
   if (errorStats.total_errors > 0) {
     console.log('\n=== エラー対処法 ===');
     console.log('エラーが発生したツイートの再試行:');
-    console.log('  node error-utils.js retry <tweetId>');
+    console.log('  npm run errors -- retry <tweetId>');
     console.log('エラーリストの確認:');
-    console.log('  node error-utils.js list');
+    console.log('  npm run errors -- list');
     console.log('エラータイプ別の確認:');
-    console.log('  node error-utils.js type <errorType>');
+    console.log('  npm run errors -- type <errorType>');
     console.log('全エラーのクリア:');
-    console.log('  node error-utils.js clear-all');
+    console.log('  npm run errors -- clear-all');
   }
   
   console.log('\n=== 処理完了 ===');

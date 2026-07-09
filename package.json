@@ -1,30 +1,40 @@
 {
   "name": "twitter-likejs-download",
-  "version": "1.0.0",
-  "description": "",
-  "main": "like.js",
+  "version": "2.0.0",
+  "description": "X (Twitter) いいね一覧の同期とツイート・メディアのローカル保存",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "download": "node download-tweets.js",
-    "check": "node check-success-fail.js",
-    "media": "node media-check-and-download.js",
-    "all": "npm run check && npm run download && npm run media",
-    "file-check": "downloads\\file-check.bat",
-    "all-with-file-check": "npm run all && npm run file-check",
-    "errors": "node error-utils.js",
-    "status": "node -e \"const fs=require('fs-extra');const path=require('path');const f=path.join(__dirname,'processed-tweets.json');if(fs.existsSync(f)){const d=fs.readJSONSync(f);console.log('処理状況:\\n- 成功: '+Object.keys(d.successful).length+'件\\n- 失敗: '+Object.keys(d.failed).length+'件\\n- メディアなし: '+Object.keys(d.noMedia).length+'件')}else{console.log('まだ処理されたツイートはありません')}\"",
-    "add-exif": "node add-exif-to-images.js"
+    "download": "node src/pipeline/download-tweets.js",
+    "check": "node src/pipeline/check-success-fail.js",
+    "media": "node src/pipeline/media-check-and-download.js",
+    "all": "npm run check && npm run download && npm run media && npm run add-exif",
+    "errors": "node src/tools/error-utils.js",
+    "status": "node -e \"const {getStatusCounts}=require('./src/lib/repositories/tweet-status');const c=getStatusCounts();console.log('処理状況:\\n- 成功: '+c.successful+'\\n- 失敗: '+c.failed+'\\n- メディアなし: '+c.no_media)\"",
+    "db:migrate": "node src/cli/db-migrate.js",
+    "twitter:spike": "node src/cli/twitter-lib-spike.js",
+    "add-exif": "node src/tools/add-exif-to-images.js",
+    "likes:playwright": "node src/likes/fetch-likes-playwright.js",
+    "likes:rettiwt": "node src/tools/fetch-likes-rettiwt.js",
+    "likes:export-rettiwt-key": "node src/tools/export-rettiwt-key-from-playwright.js",
+    "likes:api-direct": "node src/tools/fetch-likes-api-direct.js",
+    "likes:api-direct:until-boundary": "node src/tools/fetch-likes-api-direct.js --until-boundary",
+    "likes:capture-spec": "node src/tools/capture-likes-api-spec-playwright.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "dependencies": {
+    "@the-convocation/twitter-scraper": "^0.22.3",
+    "better-sqlite3": "^11.10.0",
+    "dotenv": "^16.6.1",
     "fs-extra": "^11.3.0",
-    "readline": "^1.3.0",
-    "stream-json": "^1.9.1",
-    "twitter-downloader": "^1.1.8",
     "piexifjs": "^1.0.0",
-    "sharp": "^0.33.0"
+    "playwright": "^1.59.1",
+    "rettiwt-api": "^7.0.0",
+    "sharp": "^0.33.0",
+    "tough-cookie": "^5.1.2"
   }
 }

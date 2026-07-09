@@ -2,9 +2,10 @@ const fs = require('fs-extra');
 const path = require('path');
 const piexif = require('piexifjs');
 const sharp = require('sharp');
+const paths = require('../lib/paths');
 
-const downloadsDir = path.join(__dirname, 'downloads');
-const photosDir = path.join(__dirname, 'photos');
+const downloadsDir = paths.DOWNLOADS_DIR;
+const photosDir = paths.PHOTOS_DIR;
 const BATCH_SIZE = 50;
 
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
