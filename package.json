@@ -6,7 +6,7 @@
     "download": "node src/pipeline/download-tweets.js",
     "check": "node src/pipeline/check-success-fail.js",
     "media": "node src/pipeline/media-check-and-download.js",
-    "all": "npm run check && npm run download && npm run media && npm run move && npm run add-exif",
+    "all": "npm run check && npm run download && npm run media && npm run add-exif",
     "errors": "node src/tools/error-utils.js",
     "status": "node -e \"const {getStatusCounts}=require('./src/lib/repositories/tweet-status');const c=getStatusCounts();console.log('処理状況:\\n- 成功: '+c.successful+'\\n- 失敗: '+c.failed+'\\n- メディアなし: '+c.no_media)\"",
     "db:migrate": "node src/cli/db-migrate.js",

@@ -47,9 +47,21 @@ function readRettiwtApiKey() {
   if (process.env.RETTIWT_API_KEY && String(process.env.RETTIWT_API_KEY).trim()) {
     return String(process.env.RETTIWT_API_KEY).trim();
   }
-  const file = process.env.RETTIWT_API_KEY_FILE;
-  if (file) {
-    const abs = path.isAbsolute(file) ? file : path.join(paths.ROOT, file);
+  const envFile = process.env.RETTIWT_API_KEY_FILE;
+  if (envFile) {
+    const abs = path.isAbsolute(envFile) ? envFile : path.join(paths.ROOT, envFile);
+    if (fs.existsSync(abs)) {
+      return fs.readFileSync(abs, 'utf8').trim();
+    }
+  }
+  const raw = readConfigFile();
+  const tc = raw.twitterCredentials || {};
+  if (tc.rettiwtApiKey && String(tc.rettiwtApiKey).trim()) {
+    return String(tc.rettiwtApiKey).trim();
+  }
+  const legacyFile = tc.rettiwtApiKeyFile;
+  if (legacyFile) {
+    const abs = path.isAbsolute(legacyFile) ? legacyFile : path.join(paths.ROOT, legacyFile);
     if (fs.existsSync(abs)) {
       return fs.readFileSync(abs, 'utf8').trim();
     }

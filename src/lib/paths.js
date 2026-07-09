@@ -1,8 +1,10 @@
 'use strict';
 
 const path = require('path');
+const dotenv = require('dotenv');
 
 const ROOT = path.resolve(__dirname, '../..');
+dotenv.config({ path: path.join(ROOT, '.env') });
 
 const paths = {
   ROOT,
