@@ -1,0 +1,268 @@
+'use strict';
+
+const fs = require('fs-extra');
+const path = require('path');
+const paths = require('../lib/paths');
+const { getPipelineConfig, warnIfLegacyConfig } = require('../lib/config');
+const { ErrorManager, ERROR_TYPES, determineErrorType } = require('../lib/error-manager');
+const { markStatusDirty, renderStatusLines, resetStatusPanel } = require('../lib/status-panel');
+const { fetchTweetById } = require('../lib/twitter/client');
+const { toTweetDataJson } = require('../lib/twitter/normalize');
+const likedRepo = require('../lib/repositories/liked-tweets');
+const statusRepo = require('../lib/repositories/tweet-status');
+const tweetsRepo = require('../lib/repositories/tweets');
+const { insertLikedTweets } = require('../lib/likes-sync');
+
+let CONFIG = null;
+const errorManager = new ErrorManager();
+let progressInfo = {
+  total: 0,
+  processed: 0,
+  successful: 0,
+  failed: 0,
+  noMedia: 0,
+  currentTweetId: null,
+  startTime: null,
+};
+
+function initConfig() {
+  warnIfLegacyConfig();
+  CONFIG = getPipelineConfig();
+}
+
+function log(message) {
+  markStatusDirty();
+  const timestamp = new Date().toISOString();
+  fs.appendFileSync(CONFIG.logFile, `[${timestamp}] ${message}\n`);
+  console.log(message);
+}
+
+function updateProgress(currentIndex, total, tweetId = null) {
+  progressInfo.processed = currentIndex;
+  progressInfo.currentTweetId = tweetId;
+  const percentage = total > 0 ? ((currentIndex / total) * 100).toFixed(1) : '0.0';
+  const remaining = Math.max(0, total - currentIndex);
+  const elapsed = progressInfo.startTime ? Date.now() - progressInfo.startTime : 0;
+  const avgTimePerTweet = currentIndex > 0 ? elapsed / currentIndex : 0;
+  const estimatedRemaining = remaining * avgTimePerTweet;
+  const elapsedMinutes = Math.floor(elapsed / 60000);
+  const elapsedSeconds = Math.floor((elapsed % 60000) / 1000);
+  const remainingMinutes = Math.floor(estimatedRemaining / 60000);
+  const remainingSeconds = Math.floor((estimatedRemaining % 60000) / 1000);
+  const barWidth = 28;
+  const filled = total > 0 ? Math.min(barWidth, Math.floor((currentIndex / total) * barWidth)) : 0;
+  const progressBar = '[' + '='.repeat(filled) + ' '.repeat(barWidth - filled) + ']';
+  const es = String(elapsedSeconds).padStart(2, '0');
+  const rs = String(remainingSeconds).padStart(2, '0');
+  renderStatusLines([
+    '── ダウンロード進捗 ──',
+    `${progressBar}  ${percentage}%`,
+    `処理 ${currentIndex} / ${total} 件  (残り ${remaining} 件)`,
+    `成功 ${progressInfo.successful}  ·  失敗 ${progressInfo.failed}  ·  メディアなし ${progressInfo.noMedia}`,
+    `経過 ${elapsedMinutes}:${es}  ·  推定残り ${remainingMinutes}:${rs}`,
+    tweetId ? `いま処理中の ID: ${tweetId}` : 'いま処理中の ID: —',
+  ]);
+}
+
+function formatErrorOutput(rawOutput) {
+  if (!rawOutput) return '';
+  const lines = rawOutput
+    .toString()
+    .split(/\r?\n/)
+    .filter((line) => line.trim() && /[a-zA-Z0-9ぁ-んァ-ン一-龠]/.test(line));
+  if (!lines.length) return '';
+  const sliced = lines.slice(0, 5);
+  if (lines.length > 5) sliced.push(`... (${lines.length - 5} 行 省略)`);
+  return sliced.join(' / ');
+}
+
+async function loadPlaywrightDiffTweetIds() {
+  try {
+    if (!(await fs.pathExists(paths.LIKES_DIFF_JSON))) return [];
+    const data = await fs.readJSON(paths.LIKES_DIFF_JSON);
+    const ids = [];
+    if (Array.isArray(data)) {
+      for (const item of data) {
+        const id = item?.like?.tweetId;
+        if (id) ids.push(String(id));
+      }
+    }
+    return ids;
+  } catch {
+    return [];
+  }
+}
+
+function getPendingTweetIds(errorIdSet) {
+  const allIds = likedRepo.getAllLikedTweetIds();
+  return allIds.filter((tweetId) => {
+    const st = statusRepo.getStatus(tweetId);
+    if (st) return false;
+    if (errorIdSet.has(tweetId)) return false;
+    return true;
+  });
+}
+
+async function downloadTweet(tweetId, retryCount = 0) {
+  const tweetUrl = `https://twitter.com/i/web/status/${tweetId}`;
+  const outputPath = path.join(CONFIG.outputDir, tweetId);
+
+  try {
+    const res = await fetchTweetById(tweetId);
+
+    if (!res.ok) {
+      const message = res.error || 'Unknown error';
+      const isRateLimit =
+        message.includes('429') || message.includes('Rate limit') || message.includes('Too Many Requests');
+
+      if (isRateLimit && retryCount < CONFIG.maxRateLimitRetries) {
+        return {
+          success: false,
+          noMedia: false,
+          rateLimit: true,
+          retryCount: retryCount + 1,
+          output: message,
+        };
+      }
+
+      errorManager.addError(tweetId, determineErrorType(new Error(message), message) || ERROR_TYPES.DOWNLOAD_FAILED, {
+        message,
+        tweetId,
+        tweetUrl,
+        provider: res.provider,
+      });
+
+      return { success: false, noMedia: false, rateLimit: false, authError: message.includes('認証'), output: message };
+    }
+
+    const record = res.record;
+    const tweetData = toTweetDataJson(record);
+    await fs.ensureDir(outputPath);
+    await fs.writeJSON(path.join(outputPath, 'tweet-data.json'), tweetData, { spaces: 2 });
+    tweetsRepo.saveTweetRecord(tweetData);
+
+    const hasMedia = Array.isArray(tweetData.media) && tweetData.media.length > 0;
+    errorManager.removeError(tweetId);
+
+    return { success: hasMedia, noMedia: !hasMedia, rateLimit: false, authError: false, output: '' };
+  } catch (e) {
+    const message = e.message || String(e);
+    errorManager.addError(tweetId, determineErrorType(e) || ERROR_TYPES.DOWNLOAD_FAILED, {
+      message,
+      tweetId,
+      tweetUrl,
+    });
+    return { success: false, noMedia: false, rateLimit: false, authError: false, output: message };
+  }
+}
+
+async function main() {
+  try {
+    initConfig();
+    await fs.ensureDir(CONFIG.outputDir);
+
+    const fromPlaywright = await loadPlaywrightDiffTweetIds();
+    if (fromPlaywright.length > 0) {
+      await insertLikedTweets(fromPlaywright, 'playwright-diff');
+      log(`likes-playwright-diff.json から ${fromPlaywright.length} 件を liked_tweets に登録`);
+    }
+
+    const counts = statusRepo.getStatusCounts();
+    const errorIdSet = new Set(errorManager.getErrorList().map((e) => e.tweetId));
+    const tweetIds = getPendingTweetIds(errorIdSet);
+
+    log(`未処理のツイート: ${tweetIds.length}件（liked_tweets 総数: ${likedRepo.getLikedCount()}）`);
+
+    progressInfo.total = tweetIds.length;
+    progressInfo.successful = counts.successful;
+    progressInfo.failed = counts.failed;
+    progressInfo.noMedia = counts.no_media;
+    progressInfo.startTime = Date.now();
+    resetStatusPanel();
+    markStatusDirty();
+    console.log('');
+
+    for (let i = 0; i < tweetIds.length; i += CONFIG.batchSize) {
+      const batch = tweetIds.slice(i, i + CONFIG.batchSize);
+      log(`バッチ処理開始: ${i + 1}～${Math.min(i + CONFIG.batchSize, tweetIds.length)}/${tweetIds.length}`);
+
+      for (let j = 0; j < batch.length; j++) {
+        const tweetId = batch[j];
+        const currentIndex = i + j + 1;
+        updateProgress(currentIndex - 1, tweetIds.length, tweetId);
+
+        try {
+          const result = await downloadTweet(tweetId);
+
+          if (result.success) {
+            statusRepo.setStatus(tweetId, 'successful');
+            progressInfo.successful++;
+            log(`\n成功: ${tweetId}`);
+          } else if (result.noMedia) {
+            statusRepo.setStatus(tweetId, 'no_media');
+            progressInfo.noMedia++;
+            log(`\nメディアなし: ${tweetId}`);
+          } else if (result.authError) {
+            log(`\n認証エラー: ${tweetId} - ${result.output}`);
+            log('.env の TWITTER_COOKIE を確認してください');
+            statusRepo.setStatus(tweetId, 'failed');
+            progressInfo.failed++;
+            return;
+          } else if (result.rateLimit) {
+            const backoffMs = Math.min(CONFIG.rateLimitWaitTime * (1 + result.retryCount), 20 * 60 * 1000);
+            log(`\nレート制限: ${tweetId} - 待機 ${backoffMs}ms`);
+            await new Promise((r) => setTimeout(r, backoffMs));
+            const retryResult = await downloadTweet(tweetId, result.retryCount);
+            if (retryResult.success) {
+              statusRepo.setStatus(tweetId, 'successful');
+              progressInfo.successful++;
+            } else if (retryResult.noMedia) {
+              statusRepo.setStatus(tweetId, 'no_media');
+              progressInfo.noMedia++;
+            } else {
+              statusRepo.setStatus(tweetId, 'failed');
+              progressInfo.failed++;
+              log(`失敗: ${tweetId} - ${formatErrorOutput(retryResult.output)}`);
+            }
+          } else {
+            statusRepo.setStatus(tweetId, 'failed');
+            progressInfo.failed++;
+            log(`\n失敗: ${tweetId} - ${formatErrorOutput(result.output)}`);
+          }
+        } catch (error) {
+          statusRepo.setStatus(tweetId, 'failed');
+          progressInfo.failed++;
+          log(`\nエラー: ${tweetId} - ${error.message}`);
+        }
+
+        if (CONFIG.requestDelayMs > 0) {
+          await new Promise((r) => setTimeout(r, CONFIG.requestDelayMs));
+        }
+        updateProgress(currentIndex, tweetIds.length);
+      }
+
+      if (i + CONFIG.batchSize < tweetIds.length) {
+        log(`次のバッチまで${CONFIG.batchDelay}ミリ秒待機します...`);
+        await new Promise((r) => setTimeout(r, CONFIG.batchDelay));
+      }
+    }
+
+    markStatusDirty();
+    console.log('');
+    updateProgress(tweetIds.length, tweetIds.length);
+    const final = statusRepo.getStatusCounts();
+    log('処理完了:');
+    log(`- 成功: ${final.successful}件`);
+    log(`- 失敗: ${final.failed}件`);
+    log(`- メディアなし: ${final.no_media}件`);
+    errorManager.printSummary();
+  } catch (error) {
+    log(`予期せぬエラー: ${error.message}`);
+    process.exit(1);
+  }
+}
+
+main().catch((error) => {
+  console.error(error.stack || error.message);
+  process.exit(1);
+});

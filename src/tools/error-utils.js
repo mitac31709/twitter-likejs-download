@@ -1,4 +1,4 @@
-const { ErrorManager, ERROR_TYPES } = require('./error-manager');
+const { ErrorManager, ERROR_TYPES } = require('../lib/error-manager');
 
 const errorManager = new ErrorManager();
 

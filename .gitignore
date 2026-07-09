@@ -5,6 +5,7 @@
 /download-log.txt
 /processed-tweets.json
 /error-tweets.json
+/media-download-failed.json
 /twitter-media-downloader.exe
 /ToHydrus/venv/
 /cookies.txt
@@ -12,3 +13,13 @@
 /.old/
 /processed-tweets.json.old
 /ToHydrus/model.onnx
+/.playwright-twitter-profile/
+/likes-playwright-checkpoint.json
+/likes-playwright-diff.json
+/likes-playwright-diff.part0.js
+/rettiwt-api-key.txt
+/config.json
+/.env
+/data/
+/like.js
+/likes-api-spec.json
