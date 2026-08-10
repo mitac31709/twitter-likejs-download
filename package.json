@@ -34,7 +34,7 @@
     "piexifjs": "^1.0.0",
     "playwright": "^1.59.1",
     "rettiwt-api": "^7.0.0",
-    "sharp": "^0.33.0",
+    "sharp": "^0.35.0",
     "tough-cookie": "^5.1.2"
   }
 }
