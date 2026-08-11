@@ -18,9 +18,21 @@ async function fetchTweetById(tweetId) {
   try {
     const details = await rettiwt.tweet.details(String(tweetId));
     if (!details) return { ok: false, error: 'Tweet not found', provider: 'rettiwt' };
+    if (!details.id && !details.fullText && !details.media) {
+      return { ok: false, error: 'Tweet payload incomplete (no legacy fields)', provider: 'rettiwt' };
+    }
     return { ok: true, record: fromRettiwt(details), provider: 'rettiwt' };
   } catch (e) {
-    return { ok: false, error: e.message || String(e), provider: 'rettiwt' };
+    const msg = e.message || String(e);
+    // rettiwt-api は tweet.legacy 欠落時に reply_count で落ちることがある
+    if (msg.includes('reply_count') || msg.includes("reading 'legacy'")) {
+      return {
+        ok: false,
+        error: `Tweet unavailable or incomplete API payload: ${msg}`,
+        provider: 'rettiwt',
+      };
+    }
+    return { ok: false, error: msg, provider: 'rettiwt' };
   }
 }
 

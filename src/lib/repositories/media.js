@@ -19,6 +19,38 @@ function getFailure(tweetId, filename) {
     .get(String(tweetId), filename);
 }
 
+function clearFailure(tweetId, filename) {
+  const db = getDb();
+  db.prepare('DELETE FROM media_download_failures WHERE tweet_id = ? AND filename = ?').run(
+    String(tweetId),
+    filename
+  );
+}
+
+function clearFailuresForTweet(tweetId) {
+  const db = getDb();
+  db.prepare('DELETE FROM media_download_failures WHERE tweet_id = ?').run(String(tweetId));
+}
+
+/** 307 など、リダイレクト追従修正後に再試行すべき失敗記録を削除する */
+function clearRetryableFailures() {
+  const db = getDb();
+  const result = db
+    .prepare(
+      `DELETE FROM media_download_failures
+       WHERE reason IN ('307', '429', 'timeout', 'network')
+          OR (tweet_id, filename) IN (
+            SELECT f.tweet_id, f.filename
+            FROM media_download_failures f
+            JOIN tweet_errors te ON te.tweet_id = f.tweet_id
+            WHERE te.details_json LIKE '%HTTP 307%'
+               OR te.details_json LIKE '%Too many redirects%'
+          )`
+    )
+    .run();
+  return result.changes || 0;
+}
+
 function loadAllFailures() {
   const db = getDb();
   const rows = db.prepare('SELECT * FROM media_download_failures').all();
@@ -65,6 +97,9 @@ function importFailuresFromJson(data) {
 module.exports = {
   recordFailure,
   getFailure,
+  clearFailure,
+  clearFailuresForTweet,
+  clearRetryableFailures,
   loadAllFailures,
   setMediaDownloadStatus,
   importFailuresFromJson,

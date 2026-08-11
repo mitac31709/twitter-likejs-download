@@ -8,9 +8,10 @@ const mediaRepo = require('../lib/repositories/media');
 const {
   ConcurrencyLimiter,
   downloadFile,
+  downloadImageWithFallback,
   getFilenameFromUrl,
-  addOrigToImageUrl,
   pickBestVideoEntry,
+  isPermanentMediaFailure,
   MAX_CONCURRENT_DOWNLOADS,
   envPositiveInt,
 } = require('../lib/media-download');
@@ -46,7 +47,13 @@ async function loadFailedMedia() {
   const failed = {};
   const success = {};
   for (const [key, val] of Object.entries(failures)) {
-    failed[key.replace('/', '|')] = val.updated_at;
+    const k = key.replace('/', '|');
+    const reason = String(val.reason || 'failed');
+    // 一時失敗はスキップ対象に載せない
+    if (reason === '429' || reason === 'timeout' || reason === 'network' || reason === '307') {
+      continue;
+    }
+    failed[k] = { updated_at: val.updated_at, reason };
   }
   return { failed, success };
 }
@@ -59,7 +66,16 @@ function getRecordedMediaSkipReason(failedMedia, key) {
   if (failedMedia.failed[key]) return 'failed';
   if (failedMedia.success[key]) return 'success';
   const parts = key.split('|');
-  if (parts.length === 2 && mediaRepo.getFailure(parts[0], parts[1])) return 'failed';
+  if (parts.length >= 2) {
+    const row = mediaRepo.getFailure(parts[0], parts.slice(1).join('|'));
+    if (row) {
+      const reason = String(row.reason || 'failed');
+      if (reason === '429' || reason === 'timeout' || reason === 'network' || reason === '307') {
+        return null;
+      }
+      return 'failed';
+    }
+  }
   return null;
 }
 
@@ -133,13 +149,20 @@ async function processTweetDir(tweetId, failedMedia) {
   const failedMediaEntries = {};
   const successMediaEntries = {};
 
-  function recordMediaDownloadFailure(filename) {
+  function recordMediaDownloadFailure(filename, error) {
+    // 一時的な失敗はスキップ記録に残さない（次回 npm run media で再試行）
+    if (error && !isPermanentMediaFailure(error)) {
+      return;
+    }
+    const reason = error?.isDmca ? 'dmca' : String(error?.statusCode || 'failed');
     failedMediaEntries[mediaFailureKey(tweetId, filename)] = new Date().toISOString();
-    mediaRepo.recordFailure(tweetId, filename, 'failed');
+    mediaRepo.recordFailure(tweetId, filename, reason);
   }
 
   function recordMediaDownloadSuccess(filename) {
     successMediaEntries[mediaFailureKey(tweetId, filename)] = new Date().toISOString();
+    mediaRepo.clearFailure(tweetId, filename);
+    delete failedMedia.failed[mediaFailureKey(tweetId, filename)];
   }
 
   // エラーが発生しているツイートの処理
@@ -210,13 +233,12 @@ async function processTweetDir(tweetId, failedMedia) {
           skipCount++;
           continue;
         }
-        // 画像URLに:origを追加
-        const imageUrlWithOrig = addOrigToImageUrl(media.image);
-        console.log(`ダウンロード: ${imageUrlWithOrig} → ${filePath}`);
+        // 画像は :orig / 素 URL / name=orig を順に試す
+        console.log(`ダウンロード: ${media.image} → ${filePath}`);
         downloadTasks.push(
-          limiter.run(() => downloadFile(imageUrlWithOrig, filePath, 0, IMAGE_REQUEST_GAP_MS))
-            .then(() => {
-              vlog(`成功: ${imageUrlWithOrig}`);
+          limiter.run(() => downloadImageWithFallback(media.image, filePath, 0, IMAGE_REQUEST_GAP_MS))
+            .then((usedUrl) => {
+              vlog(`成功: ${usedUrl || media.image}`);
               downloadCount++;
               successCount++;
               recordMediaDownloadSuccess(filename);
@@ -224,13 +246,13 @@ async function processTweetDir(tweetId, failedMedia) {
               errorManager.removeError(tweetId);
             })
             .catch(e => {
-              console.log(`失敗: ${imageUrlWithOrig} - ${e.message}`);
+              console.log(`失敗: ${media.image} - ${e.message}`);
               errorCount++;
-              recordMediaDownloadFailure(filename);
+              recordMediaDownloadFailure(filename, e);
               // エラーを記録
               const errorType = determineErrorType(e);
               const errorDetails = { 
-                url: imageUrlWithOrig,
+                url: media.image,
                 message: e.message,
                 mediaType: 'photo',
                 filename: filename,
@@ -300,7 +322,7 @@ async function processTweetDir(tweetId, failedMedia) {
               .catch(e => {
                 console.log(`失敗: ${url} - ${e.message}`);
                 errorCount++;
-                recordMediaDownloadFailure(filename);
+                recordMediaDownloadFailure(filename, e);
                 // エラーを記録
                 const errorType = determineErrorType(e);
                 const errorDetails = {
@@ -359,9 +381,9 @@ async function processTweetDir(tweetId, failedMedia) {
             } else {
             console.log(`ダウンロード: ${media.cover} → ${coverPath}`);
             downloadTasks.push(
-              limiter.run(() => downloadFile(media.cover, coverPath, 0, IMAGE_REQUEST_GAP_MS))
-                .then(() => {
-                  vlog(`成功: ${media.cover}`);
+              limiter.run(() => downloadImageWithFallback(media.cover, coverPath, 0, IMAGE_REQUEST_GAP_MS))
+                .then((usedUrl) => {
+                  vlog(`成功: ${usedUrl || media.cover}`);
                   downloadCount++;
                   successCount++;
                   recordMediaDownloadSuccess(coverName);
@@ -371,7 +393,7 @@ async function processTweetDir(tweetId, failedMedia) {
                 .catch(e => {
                   console.log(`失敗: ${media.cover} - ${e.message}`);
                   errorCount++;
-                  recordMediaDownloadFailure(coverName);
+                  recordMediaDownloadFailure(coverName, e);
                   // エラーを記録
                   const errorType = determineErrorType(e);
                   const errorDetails = {
@@ -450,6 +472,16 @@ async function main() {
   errorManager.setBatchMode(true);
 
   const failedMedia = await loadFailedMedia();
+  const cleared = mediaRepo.clearRetryableFailures();
+  if (cleared > 0) {
+    console.log(`再試行可能だった失敗記録をクリア: ${cleared} 件（307 など）`);
+    // メモリ上のスキップ用マップも同期
+    for (const key of Object.keys(failedMedia.failed)) {
+      const [tid, ...rest] = key.split('|');
+      const fn = rest.join('|');
+      if (!mediaRepo.getFailure(tid, fn)) delete failedMedia.failed[key];
+    }
+  }
   const recordedFailures = Object.keys(failedMedia.failed).length;
   const recordedSuccess = Object.keys(failedMedia.success || {}).length;
   if (recordedFailures > 0) {

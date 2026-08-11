@@ -93,14 +93,38 @@ async function loadPlaywrightDiffTweetIds() {
   }
 }
 
-function getPendingTweetIds(errorIdSet) {
+/** メタデータ取得の最大再試行回数（tweet_errors.retry_count） */
+const MAX_DOWNLOAD_RETRIES = 3;
+/** 1 回の download 実行で再試行する failed の上限（新規は常に全部） */
+const FAILED_RETRY_LIMIT_PER_RUN = (() => {
+  const v = parseInt(process.env.DOWNLOAD_FAILED_RETRY_LIMIT, 10);
+  return Number.isFinite(v) && v >= 0 ? v : 200;
+})();
+
+/**
+ * 未処理 = ステータスなし、または failed で再試行上限未満。
+ * successful / no_media は完了扱い。エラー記録があるだけではスキップしない
+ * （以前は failed + error で永久に止まっていた）。
+ */
+function getPendingTweetIds() {
   const allIds = likedRepo.getAllLikedTweetIds();
-  return allIds.filter((tweetId) => {
+  const fresh = [];
+  const failedRetry = [];
+
+  for (const tweetId of allIds) {
     const st = statusRepo.getStatus(tweetId);
-    if (st) return false;
-    if (errorIdSet.has(tweetId)) return false;
-    return true;
-  });
+    if (st === 'successful' || st === 'no_media') continue;
+    if (st && st !== 'failed') continue;
+
+    const err = errorManager.getError(tweetId);
+    if (err && (err.retry_count || 0) >= MAX_DOWNLOAD_RETRIES) continue;
+
+    if (!st) fresh.push(tweetId);
+    else failedRetry.push(tweetId);
+  }
+
+  const failedSlice = failedRetry.slice(0, FAILED_RETRY_LIMIT_PER_RUN);
+  return fresh.concat(failedSlice);
 }
 
 async function downloadTweet(tweetId, retryCount = 0) {
@@ -163,15 +187,20 @@ async function main() {
 
     const fromPlaywright = await loadPlaywrightDiffTweetIds();
     if (fromPlaywright.length > 0) {
-      await insertLikedTweets(fromPlaywright, 'playwright-diff');
-      log(`likes-playwright-diff.json から ${fromPlaywright.length} 件を liked_tweets に登録`);
+      const added = await insertLikedTweets(fromPlaywright, 'playwright-diff');
+      log(
+        `likes-playwright-diff.json から liked_tweets へ登録: 新規 ${added} 件（差分ファイル ${fromPlaywright.length} 件）`
+      );
     }
 
     const counts = statusRepo.getStatusCounts();
-    const errorIdSet = new Set(errorManager.getErrorList().map((e) => e.tweetId));
-    const tweetIds = getPendingTweetIds(errorIdSet);
+    const tweetIds = getPendingTweetIds();
+    const retryFailed = tweetIds.filter((id) => statusRepo.getStatus(id) === 'failed').length;
+    const freshCount = tweetIds.length - retryFailed;
 
-    log(`未処理のツイート: ${tweetIds.length}件（liked_tweets 総数: ${likedRepo.getLikedCount()}）`);
+    log(
+      `未処理のツイート: ${tweetIds.length}件（新規 ${freshCount} / failed再試行 ${retryFailed}、liked_tweets 総数: ${likedRepo.getLikedCount()}）`
+    );
 
     progressInfo.total = tweetIds.length;
     progressInfo.successful = counts.successful;

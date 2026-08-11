@@ -120,6 +120,9 @@ function determineErrorType(error, output = '') {
   const errorMessage = error.message || error.toString();
   const fullMessage = errorMessage + ' ' + output;
 
+  if (error.isDmca || fullMessage.includes('DMCA') || fullMessage.includes('placeholder redirect')) {
+    return ERROR_TYPES.MEDIA_403;
+  }
   if (fullMessage.includes('404') || fullMessage.includes('Not Found')) {
     return ERROR_TYPES.MEDIA_404;
   }

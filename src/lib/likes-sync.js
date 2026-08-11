@@ -216,6 +216,7 @@ async function insertLikedTweets(tweetIds, source = 'playwright') {
   } else if (tweetIds.length > 0) {
     console.log('liked_tweets に追加する新規 ID はありませんでした。');
   }
+  return added;
 }
 
 function resolveMaxToCollect(args, boundaryTweetId) {

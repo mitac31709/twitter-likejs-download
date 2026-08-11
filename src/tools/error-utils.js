@@ -99,12 +99,28 @@ function retryTweet(tweetId) {
     console.error('ツイートIDを指定してください');
     return;
   }
-  
-  if (errorManager.hasError(tweetId)) {
+
+  const statusRepo = require('../lib/repositories/tweet-status');
+  const mediaRepo = require('../lib/repositories/media');
+
+  const hadError = errorManager.hasError(tweetId);
+  const st = statusRepo.getStatus(tweetId);
+
+  if (hadError) {
     errorManager.clearError(tweetId);
-    console.log(`ツイート ${tweetId} のエラーをクリアしました。次回の実行で再試行されます。`);
+  }
+  if (st === 'failed') {
+    statusRepo.removeStatus(tweetId);
+  }
+  mediaRepo.clearFailuresForTweet(tweetId);
+
+  if (hadError || st === 'failed') {
+    console.log(
+      `ツイート ${tweetId} を再試行可能にしました（error クリア / failed ステータス解除 / メディア失敗記録クリア）。`
+    );
+    console.log('次に npm run download または npm run all を実行してください。');
   } else {
-    console.log(`ツイート ${tweetId} にはエラーがありません`);
+    console.log(`ツイート ${tweetId} には再試行対象の error/failed がありません`);
   }
 }
 
