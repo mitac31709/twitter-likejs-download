@@ -3,9 +3,33 @@ description: graphify knowledge graph context
 alwaysApply: true
 ---
 
-This project has a graphify knowledge graph at graphify-out/.
+This project has a graphify knowledge graph at `graphify-out/`.
+
+## Local LLM (Ollama)
+
+Semantic features (community labels, doc/image INFERRED edges, deep extract) use **Ollama**:
+
+- Endpoint: `OLLAMA_BASE_URL` (must be `http://localhost:11434/v1`)
+- Model: `OLLAMA_MODEL` (default `qwen2.5:3b`) — set in `.env`
+- Requires: `uv tool install "graphifyy[openai]" --force` (Ollama uses the OpenAI-compatible client)
+- Helper: `.\scripts\graphify-ollama.ps1 label|extract|update|query|explain|path`
+
+When running Graphify LLM commands from the agent, prefer:
+
+```
+$env:OLLAMA_BASE_URL='http://localhost:11434/v1'; $env:OLLAMA_MODEL='qwen2.5:3b'
+graphify label . --backend=ollama --model=qwen2.5:3b --max-concurrency=1
+graphify extract . --backend ollama --model qwen2.5:3b --token-budget 4000 --max-concurrency 1
+```
+
+Or: `.\scripts\graphify-ollama.ps1 label` / `extract`
+
+Ensure Ollama is running before extract/label. AST-only updates need no LLM: `graphify update .`
+
+## Query first
 
 **MANDATORY: Before using Read, Grep, Glob, or Bash to explore the codebase, you MUST run graphify first:**
+
 - `graphify query "<question>"` — scoped subgraph for any codebase or architecture question
 - `graphify path "<A>" "<B>"` — dependency path between two symbols
 - `graphify explain "<concept>"` — all nodes related to a concept
@@ -13,9 +37,11 @@ This project has a graphify knowledge graph at graphify-out/.
 This applies to YOU and to every subagent you spawn. Include this rule explicitly in every subagent prompt that involves code exploration. Do not skip graphify because files are "already known" or because you are executing a plan — the graph surfaces cross-file dependencies and INFERRED edges that grep and Read cannot find.
 
 Only use Read/Grep/Glob directly when:
+
 1. graphify has already oriented you and you need to modify or debug specific lines
 2. `graphify-out/graph.json` does not exist yet
 
 - If `graphify-out/wiki/index.md` exists, navigate it instead of reading raw files
 - Read `graphify-out/GRAPH_REPORT.md` only for broad architecture review when query/path/explain do not surface enough context
-- After modifying code files, run `graphify update .` to keep the graph current (AST-only, no API cost)
+- After modifying **code** files, run `graphify update .` (AST-only, no API cost)
+- After modifying **docs/papers/images**, run `.\scripts\graphify-ollama.ps1 extract` (or the extract command above) so INFERRED edges stay current
