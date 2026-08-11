@@ -12,12 +12,16 @@
     "db:migrate": "node src/cli/db-migrate.js",
     "twitter:spike": "node src/cli/twitter-lib-spike.js",
     "add-exif": "node src/tools/add-exif-to-images.js",
+    "auth:cookie": "node src/tools/export-cookie-from-playwright.js",
     "likes:playwright": "node src/likes/fetch-likes-playwright.js",
     "likes:rettiwt": "node src/tools/fetch-likes-rettiwt.js",
     "likes:export-rettiwt-key": "node src/tools/export-rettiwt-key-from-playwright.js",
     "likes:api-direct": "node src/tools/fetch-likes-api-direct.js",
     "likes:api-direct:until-boundary": "node src/tools/fetch-likes-api-direct.js --until-boundary",
-    "likes:capture-spec": "node src/tools/capture-likes-api-spec-playwright.js"
+    "likes:capture-spec": "node src/tools/capture-likes-api-spec-playwright.js",
+    "graphify:update": "graphify update .",
+    "graphify:label": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/graphify-ollama.ps1 label",
+    "graphify:extract": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/graphify-ollama.ps1 extract"
   },
   "keywords": [],
   "author": "",

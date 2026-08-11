@@ -7,7 +7,8 @@ X (Twitter) のいいね一覧を同期し、ツイートメタデータとメ�
 1. `cp .env.example .env` を作成し、認証情報を設定
 2. `cp config.example.json config.json`（ダウンロード間隔など非秘密の設定）
 3. `npm install`
-4. 既存データがある場合: `npm run db:migrate`
+4. Cookie 取得（初回・期限切れ時）: `npm run auth:cookie`（ブラウザで X にログイン → `cookies.txt` 出力）
+5. 既存データがある場合: `npm run db:migrate`
 
 ### 必須の環境変数（`.env`）
 
