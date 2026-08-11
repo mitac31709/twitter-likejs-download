@@ -185,6 +185,9 @@ async function main() {
   try {
     initConfig();
     await fs.ensureDir(CONFIG.outputDir);
+    log(
+      `待機設定: 認証=${CONFIG.authMode || (CONFIG.cookie ? 'cookie' : 'guest')} / 件間隔=${CONFIG.requestDelayMs}ms / バッチ間隔=${CONFIG.batchDelay}ms / 429待機基準=${CONFIG.rateLimitWaitTime}ms`
+    );
 
     // 手動で更新した Twitter エクスポート like.js から新規 ID を取り込む
     const likeJsSync = await syncLikedTweetsFromLikeJs();

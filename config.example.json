@@ -1,9 +1,9 @@
 {
   "downloadSettings": {
     "batchSize": 25,
-    "batchDelay": 45000,
-    "requestDelayMs": 2500,
-    "rateLimitWaitTime": 120000,
+    "batchDelay": 5000,
+    "requestDelayMs": 500,
+    "rateLimitWaitTime": 45000,
     "maxRateLimitRetries": 5
   }
 }

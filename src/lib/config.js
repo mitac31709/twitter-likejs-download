@@ -92,12 +92,30 @@ function getXHandle() {
 function getDownloadSettings() {
   const raw = readConfigFile();
   const ds = raw.downloadSettings || {};
+  // Cookie ありはレート制限が緩い前提で短い間隔。無しは旧来の保守的な間隔。
+  const hasCookie = !!readCookieFromEnv();
+  const defaults = hasCookie
+    ? {
+        batchSize: 25,
+        batchDelay: 5000,
+        requestDelayMs: 500,
+        rateLimitWaitTime: 45000,
+        maxRateLimitRetries: 5,
+      }
+    : {
+        batchSize: 25,
+        batchDelay: 45000,
+        requestDelayMs: 2500,
+        rateLimitWaitTime: 120000,
+        maxRateLimitRetries: 5,
+      };
   return {
-    batchSize: ds.batchSize ?? 25,
-    batchDelay: ds.batchDelay ?? 45000,
-    requestDelayMs: ds.requestDelayMs ?? 2500,
-    rateLimitWaitTime: ds.rateLimitWaitTime ?? 120000,
-    maxRateLimitRetries: ds.maxRateLimitRetries ?? 5,
+    batchSize: ds.batchSize ?? defaults.batchSize,
+    batchDelay: ds.batchDelay ?? defaults.batchDelay,
+    requestDelayMs: ds.requestDelayMs ?? defaults.requestDelayMs,
+    rateLimitWaitTime: ds.rateLimitWaitTime ?? defaults.rateLimitWaitTime,
+    maxRateLimitRetries: ds.maxRateLimitRetries ?? defaults.maxRateLimitRetries,
+    authMode: hasCookie ? 'cookie' : 'guest',
   };
 }
 
