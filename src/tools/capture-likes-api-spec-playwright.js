@@ -50,11 +50,13 @@ async function ensureLoggedIn(page, { headless }) {
   }
   console.log('未ログインのためログインページを開きます。ログイン完了を待機します。');
   await page.goto('https://x.com/login', { waitUntil: 'domcontentloaded', timeout: 120000 });
+  // Playwright: waitForFunction(fn, arg?, options?) — options は第3引数
   await page.waitForFunction(
     () => {
       if (!/(^|\.)x\.com$/.test(location.hostname)) return false;
       return location.pathname.startsWith('/home') || !!document.querySelector('[data-testid="primaryColumn"]');
     },
+    undefined,
     { timeout: 600000 }
   );
   await page.waitForTimeout(2000);

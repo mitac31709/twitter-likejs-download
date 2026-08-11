@@ -1,5 +1,10 @@
 'use strict';
 
+/** ブラウザでの手動ログイン待ち（10 分） */
+const LOGIN_WAIT_MS = 10 * 60 * 1000;
+/** ページ遷移の上限 */
+const NAV_TIMEOUT_MS = 120 * 1000;
+
 async function waitForLoginOrHome(page, timeoutMs) {
   const loginSignals = [
     'input[autocomplete="username"]',
@@ -31,7 +36,7 @@ async function waitForLoginOrHome(page, timeoutMs) {
 }
 
 async function ensureLoggedIn(page, { headless }) {
-  await page.goto('https://x.com/home', { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto('https://x.com/home', { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS });
   await page.waitForTimeout(2000);
   let state = await waitForLoginOrHome(page, 5000);
   if (state === 'home') return;
@@ -43,9 +48,11 @@ async function ensureLoggedIn(page, { headless }) {
   }
 
   console.log('未ログインのためログインページを開きます。ブラウザでログインしてください…');
-  await page.goto('https://x.com/login', { waitUntil: 'domcontentloaded', timeout: 120000 });
-  console.log('（タイムアウト 10 分）ログインが完了すると自動で続行します。');
+  await page.goto('https://x.com/login', { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS });
+  const loginMinutes = Math.round(LOGIN_WAIT_MS / 60000);
+  console.log(`（タイムアウト ${loginMinutes} 分）ログインが完了すると自動で続行します。`);
 
+  // Playwright: waitForFunction(fn, arg?, options?) — options は第3引数
   await page.waitForFunction(
     () => {
       const u = location.hostname;
@@ -54,7 +61,8 @@ async function ensureLoggedIn(page, { headless }) {
       if (p === '/home' || p.startsWith('/home')) return true;
       return !!document.querySelector('[data-testid="primaryColumn"], a[href="/home"]');
     },
-    { timeout: 600000 }
+    undefined,
+    { timeout: LOGIN_WAIT_MS }
   );
   await page.waitForTimeout(2000);
   console.log('ログインを検知しました。');
@@ -63,4 +71,6 @@ async function ensureLoggedIn(page, { headless }) {
 module.exports = {
   waitForLoginOrHome,
   ensureLoggedIn,
+  LOGIN_WAIT_MS,
+  NAV_TIMEOUT_MS,
 };
