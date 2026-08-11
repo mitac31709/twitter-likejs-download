@@ -5,7 +5,7 @@ const path = require('path');
 const paths = require('../lib/paths');
 const { getPipelineConfig, warnIfLegacyConfig } = require('../lib/config');
 const { ErrorManager, ERROR_TYPES, determineErrorType } = require('../lib/error-manager');
-const { markStatusDirty, renderStatusLines, resetStatusPanel } = require('../lib/status-panel');
+const { renderStatusLines, resetStatusPanel, clearStatusPanel, logSticky } = require('../lib/status-panel');
 const { fetchTweetById } = require('../lib/twitter/client');
 const { toTweetDataJson } = require('../lib/twitter/normalize');
 const likedRepo = require('../lib/repositories/liked-tweets');
@@ -24,6 +24,8 @@ let progressInfo = {
   noMedia: 0,
   currentTweetId: null,
   startTime: null,
+  lastResult: null,
+  batchLabel: null,
 };
 
 function initConfig() {
@@ -31,11 +33,16 @@ function initConfig() {
   CONFIG = getPipelineConfig();
 }
 
-function log(message) {
-  markStatusDirty();
+/** ファイルのみ（ターミナルを汚さない） */
+function fileLog(message) {
   const timestamp = new Date().toISOString();
   fs.appendFileSync(CONFIG.logFile, `[${timestamp}] ${message}\n`);
-  console.log(message);
+}
+
+/** ファイル + パネル外の通常ログ（開始/終了/致命的エラー向け） */
+function log(message) {
+  fileLog(message);
+  logSticky(message);
 }
 
 function updateProgress(currentIndex, total, tweetId = null) {
@@ -55,14 +62,21 @@ function updateProgress(currentIndex, total, tweetId = null) {
   const progressBar = '[' + '='.repeat(filled) + ' '.repeat(barWidth - filled) + ']';
   const es = String(elapsedSeconds).padStart(2, '0');
   const rs = String(remainingSeconds).padStart(2, '0');
-  renderStatusLines([
+  const lines = [
     '── ダウンロード進捗 ──',
     `${progressBar}  ${percentage}%`,
     `処理 ${currentIndex} / ${total} 件  (残り ${remaining} 件)`,
     `成功 ${progressInfo.successful}  ·  失敗 ${progressInfo.failed}  ·  メディアなし ${progressInfo.noMedia}`,
     `経過 ${elapsedMinutes}:${es}  ·  推定残り ${remainingMinutes}:${rs}`,
     tweetId ? `いま処理中の ID: ${tweetId}` : 'いま処理中の ID: —',
-  ]);
+  ];
+  if (progressInfo.batchLabel) {
+    lines.push(`バッチ: ${progressInfo.batchLabel}`);
+  }
+  if (progressInfo.lastResult) {
+    lines.push(`直近: ${progressInfo.lastResult}`);
+  }
+  renderStatusLines(lines);
 }
 
 function formatErrorOutput(rawOutput) {
@@ -221,13 +235,15 @@ async function main() {
     progressInfo.failed = counts.failed;
     progressInfo.noMedia = counts.no_media;
     progressInfo.startTime = Date.now();
+    progressInfo.lastResult = null;
+    progressInfo.batchLabel = null;
     resetStatusPanel();
-    markStatusDirty();
-    console.log('');
+    updateProgress(0, tweetIds.length);
 
     for (let i = 0; i < tweetIds.length; i += CONFIG.batchSize) {
       const batch = tweetIds.slice(i, i + CONFIG.batchSize);
-      log(`バッチ処理開始: ${i + 1}～${Math.min(i + CONFIG.batchSize, tweetIds.length)}/${tweetIds.length}`);
+      progressInfo.batchLabel = `${i + 1}～${Math.min(i + CONFIG.batchSize, tweetIds.length)}/${tweetIds.length}`;
+      fileLog(`バッチ処理開始: ${progressInfo.batchLabel}`);
 
       for (let j = 0; j < batch.length; j++) {
         const tweetId = batch[j];
@@ -240,42 +256,58 @@ async function main() {
           if (result.success) {
             statusRepo.setStatus(tweetId, 'successful');
             progressInfo.successful++;
-            log(`\n成功: ${tweetId}`);
+            progressInfo.lastResult = `成功 ${tweetId}`;
+            fileLog(`成功: ${tweetId}`);
           } else if (result.noMedia) {
             statusRepo.setStatus(tweetId, 'no_media');
             progressInfo.noMedia++;
-            log(`\nメディアなし: ${tweetId}`);
+            progressInfo.lastResult = `メディアなし ${tweetId}`;
+            fileLog(`メディアなし: ${tweetId}`);
           } else if (result.authError) {
-            log(`\n認証エラー: ${tweetId} - ${result.output}`);
+            progressInfo.lastResult = `認証エラー ${tweetId}`;
+            fileLog(`認証エラー: ${tweetId} - ${result.output}`);
+            clearStatusPanel();
+            log(`認証エラー: ${tweetId} - ${result.output}`);
             log('.env の TWITTER_COOKIE を確認してください');
             statusRepo.setStatus(tweetId, 'failed');
             progressInfo.failed++;
             return;
           } else if (result.rateLimit) {
             const backoffMs = Math.min(CONFIG.rateLimitWaitTime * (1 + result.retryCount), 20 * 60 * 1000);
-            log(`\nレート制限: ${tweetId} - 待機 ${backoffMs}ms`);
+            progressInfo.lastResult = `レート制限 待機 ${backoffMs}ms`;
+            fileLog(`レート制限: ${tweetId} - 待機 ${backoffMs}ms`);
+            updateProgress(currentIndex - 1, tweetIds.length, tweetId);
             await new Promise((r) => setTimeout(r, backoffMs));
             const retryResult = await downloadTweet(tweetId, result.retryCount);
             if (retryResult.success) {
               statusRepo.setStatus(tweetId, 'successful');
               progressInfo.successful++;
+              progressInfo.lastResult = `成功 ${tweetId}（レート制限後）`;
+              fileLog(`成功: ${tweetId}`);
             } else if (retryResult.noMedia) {
               statusRepo.setStatus(tweetId, 'no_media');
               progressInfo.noMedia++;
+              progressInfo.lastResult = `メディアなし ${tweetId}（レート制限後）`;
+              fileLog(`メディアなし: ${tweetId}`);
             } else {
               statusRepo.setStatus(tweetId, 'failed');
               progressInfo.failed++;
-              log(`失敗: ${tweetId} - ${formatErrorOutput(retryResult.output)}`);
+              const detail = formatErrorOutput(retryResult.output);
+              progressInfo.lastResult = `失敗 ${tweetId}${detail ? ` - ${detail.slice(0, 80)}` : ''}`;
+              fileLog(`失敗: ${tweetId} - ${detail}`);
             }
           } else {
             statusRepo.setStatus(tweetId, 'failed');
             progressInfo.failed++;
-            log(`\n失敗: ${tweetId} - ${formatErrorOutput(result.output)}`);
+            const detail = formatErrorOutput(result.output);
+            progressInfo.lastResult = `失敗 ${tweetId}${detail ? ` - ${detail.slice(0, 80)}` : ''}`;
+            fileLog(`失敗: ${tweetId} - ${detail}`);
           }
         } catch (error) {
           statusRepo.setStatus(tweetId, 'failed');
           progressInfo.failed++;
-          log(`\nエラー: ${tweetId} - ${error.message}`);
+          progressInfo.lastResult = `エラー ${tweetId} - ${String(error.message || error).slice(0, 80)}`;
+          fileLog(`エラー: ${tweetId} - ${error.message}`);
         }
 
         if (CONFIG.requestDelayMs > 0) {
@@ -285,14 +317,16 @@ async function main() {
       }
 
       if (i + CONFIG.batchSize < tweetIds.length) {
-        log(`次のバッチまで${CONFIG.batchDelay}ミリ秒待機します...`);
+        progressInfo.lastResult = `バッチ待機 ${CONFIG.batchDelay}ms`;
+        fileLog(`次のバッチまで${CONFIG.batchDelay}ミリ秒待機します...`);
+        updateProgress(Math.min(i + CONFIG.batchSize, tweetIds.length), tweetIds.length);
         await new Promise((r) => setTimeout(r, CONFIG.batchDelay));
       }
     }
 
-    markStatusDirty();
-    console.log('');
+    clearStatusPanel();
     updateProgress(tweetIds.length, tweetIds.length);
+    clearStatusPanel();
     const final = statusRepo.getStatusCounts();
     log('処理完了:');
     log(`- 成功: ${final.successful}件`);
@@ -300,6 +334,7 @@ async function main() {
     log(`- メディアなし: ${final.no_media}件`);
     errorManager.printSummary();
   } catch (error) {
+    clearStatusPanel();
     log(`予期せぬエラー: ${error.message}`);
     process.exit(1);
   }
