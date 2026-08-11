@@ -18,9 +18,11 @@ const path = require('path');
 const fs = require('fs-extra');
 const { chromium } = require('playwright');
 const paths = require('../lib/paths');
+const { resolveConfig, ensureEnvLoaded } = require('../lib/config');
 const { ensureLoggedIn } = require('../lib/playwright-auth');
 
-const PROFILE_DIR = paths.PLAYWRIGHT_PROFILE;
+ensureEnvLoaded();
+const PROFILE_DIR = resolveConfig().paths.playwrightProfile;
 const DEFAULT_COOKIE_FILE = path.join(paths.ROOT, 'cookies.txt');
 const DEFAULT_RETTIWT_FILE = path.join(paths.ROOT, 'rettiwt-api-key.txt');
 

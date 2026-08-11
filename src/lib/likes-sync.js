@@ -2,15 +2,14 @@
 
 const fs = require('fs-extra');
 const paths = require('./paths');
-const { getXHandle, readRettiwtApiKey } = require('./config');
+const { getXHandle, readRettiwtApiKey, resolveConfig, ensureEnvLoaded } = require('./config');
 const likedRepo = require('./repositories/liked-tweets');
 const checkpointRepo = require('./repositories/checkpoint');
 
-const DEFAULT_FIRST_RUN_CAP = 100;
-const LARGE_DIFF_WARNING_THRESHOLD = 150;
-const CHECKPOINT_TOP_COUNT = 5;
-const STALL_SCROLLS_BEFORE_BOUNDARY = 14;
-const MAX_SCROLLS = 120;
+function likesDefaults() {
+  ensureEnvLoaded();
+  return resolveConfig().likes;
+}
 
 function parseCommonArgs(argv) {
   const out = { iUnderstand: false, limit: null, noMerge: false };
@@ -155,6 +154,7 @@ function findBoundaryCutoff(arr, boundarySeq, options = {}) {
 }
 
 async function resolveBoundarySequence(checkpoint) {
+  const { checkpointTopCount } = likesDefaults();
   let top5 = Array.isArray(checkpoint?.topTweetIds5)
     ? checkpoint.topTweetIds5.map(String).filter(Boolean)
     : [];
@@ -163,7 +163,7 @@ async function resolveBoundarySequence(checkpoint) {
   }
   let source = top5.length ? 'checkpoint' : null;
   if (top5.length === 0) {
-    top5 = getTopLikedTweetIds(CHECKPOINT_TOP_COUNT);
+    top5 = getTopLikedTweetIds(checkpointTopCount);
     source = top5.length ? 'database' : null;
   }
   return { top5, source, boundaryTweetId: top5[0] || null };
@@ -171,6 +171,7 @@ async function resolveBoundarySequence(checkpoint) {
 
 function printFirstRunWarning(options = {}) {
   const viaApi = options.viaApi === true;
+  const { firstRunCap } = likesDefaults();
   console.log('');
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   console.log('【重要】初回・チェックポイントなしの実行について');
@@ -178,12 +179,14 @@ function printFirstRunWarning(options = {}) {
   if (viaApi) {
     console.log('  API で大量のいいねを一括取得すると、時間・レート・メモリの負荷が大きくなります。');
   } else {
-    console.log('  いいね件数が非常に多い場合、ブラウザ上で一覧を長くスクロールすると不安定になることがあります。');
+    console.log(
+      '  いいね件数が非常に多い場合、ブラウザ上で一覧を長くスクロールすると不安定になることがあります。'
+    );
   }
   console.log('');
   console.log('  初回のベースラインは、X のデータアーカイブまたは db:migrate で like.js を取り込むことを推奨します。');
   console.log('');
-  console.log(`  チェックポイントなしのときは、既定で最大 ${DEFAULT_FIRST_RUN_CAP} 件までに制限します。`);
+  console.log(`  チェックポイントなしのときは、既定で最大 ${firstRunCap} 件までに制限します。`);
   console.log('  これ以上取る場合は --i-understand と --limit を指定してください。');
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   console.log('');
@@ -220,35 +223,47 @@ async function insertLikedTweets(tweetIds, source = 'playwright') {
 }
 
 function resolveMaxToCollect(args, boundaryTweetId) {
+  const { firstRunCap, largeDiffWarningThreshold } = likesDefaults();
   let maxToCollect;
   if (args.limit != null) {
     maxToCollect = args.limit;
-    if (!args.iUnderstand && maxToCollect > DEFAULT_FIRST_RUN_CAP && !boundaryTweetId) {
+    if (!args.iUnderstand && maxToCollect > firstRunCap && !boundaryTweetId) {
       console.error(
         `初回・境界なしで ${maxToCollect} 件は推奨しません。続行するには --i-understand を付けてください。`
       );
       process.exit(1);
     }
   } else if (!boundaryTweetId && !args.iUnderstand) {
-    maxToCollect = DEFAULT_FIRST_RUN_CAP;
+    maxToCollect = firstRunCap;
     console.log(`境界ツイート ID がないため、取得件数を ${maxToCollect} 件に制限します。`);
   } else {
     maxToCollect = 8000;
   }
 
-  if (!boundaryTweetId && maxToCollect >= LARGE_DIFF_WARNING_THRESHOLD) {
+  if (!boundaryTweetId && maxToCollect >= largeDiffWarningThreshold) {
     console.log(`[注意] 取得上限 ${maxToCollect} 件はメモリ負荷が高くなる可能性があります。`);
   }
   return maxToCollect;
 }
 
+// Lazy getters keep exports stable for existing callers
 module.exports = {
   paths,
-  DEFAULT_FIRST_RUN_CAP,
-  LARGE_DIFF_WARNING_THRESHOLD,
-  CHECKPOINT_TOP_COUNT,
-  STALL_SCROLLS_BEFORE_BOUNDARY,
-  MAX_SCROLLS,
+  get DEFAULT_FIRST_RUN_CAP() {
+    return likesDefaults().firstRunCap;
+  },
+  get LARGE_DIFF_WARNING_THRESHOLD() {
+    return likesDefaults().largeDiffWarningThreshold;
+  },
+  get CHECKPOINT_TOP_COUNT() {
+    return likesDefaults().checkpointTopCount;
+  },
+  get STALL_SCROLLS_BEFORE_BOUNDARY() {
+    return likesDefaults().stallScrollsBeforeBoundary;
+  },
+  get MAX_SCROLLS() {
+    return likesDefaults().maxScrolls;
+  },
   parseCommonArgs,
   loadConfigForHandle,
   loadRettiwtApiKey: loadRettiwtApiKeyFromConfig,

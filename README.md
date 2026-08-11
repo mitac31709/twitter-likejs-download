@@ -23,6 +23,22 @@ X (Twitter) のいいね一覧を同期し、ツイートメタデータとメ�
 |------|------|
 | `RETTIWT_API_KEY` / `RETTIWT_API_KEY_FILE` | 補助ツール用（Playwright から `npm run likes:export-rettiwt-key` で生成可） |
 | `SQLITE_DB_PATH` | DB パス（既定: `data/tweets.db`） |
+| `PLAYWRIGHT_PROFILE_DIR` | Playwright 永続プロファイル（既定: `.playwright-twitter-profile`） |
+| `DOWNLOAD_FAILED_RETRY_LIMIT` | `npm run download` で failed を再試行する上限（既定: 200） |
+| `MEDIA_DOWNLOAD_CONCURRENCY` | メディア同時 DL 数（既定: 6） |
+| `MEDIA_DOWNLOAD_BATCH_SIZE` | メディア処理バッチサイズ（既定: 24） |
+| `MEDIA_DOWNLOAD_GAP_MS` | メディアリクエスト間隔 ms（既定: 0） |
+| `MEDIA_DOWNLOAD_SAVE_FAILED_EVERY` | 失敗記録のバッチ保存間隔（既定: 5） |
+| `MEDIA_DOWNLOAD_VERBOSE` | `1` でファイル単位ログ |
+
+### 設定の優先順位
+
+1. コード内の既定値
+2. `config.json` の `downloadSettings`（非秘密の間隔など）
+3. `.env` / 環境変数（認証・パス・メディア調整）
+4. CLI 引数（いいね同期ツールの `--limit` など）
+
+秘密情報は `.env` に置き、`config.json` は `downloadSettings` のみにしてください。
 
 ## 典型的なワークフロー
 

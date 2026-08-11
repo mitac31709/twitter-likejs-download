@@ -20,6 +20,8 @@
  */
 
 const { Rettiwt } = require('rettiwt-api');
+const { createAppContext } = require('../lib/app-context');
+const { resolveConfig, ensureEnvLoaded } = require('../lib/config');
 const { renderStatusLines, markStatusDirty, resetStatusPanel } = require('../lib/status-panel');
 const {
   loadConfigForHandle,
@@ -37,9 +39,11 @@ const {
   CHECKPOINT_TOP_COUNT,
 } = require('../lib/likes-sync');
 
-const LIKES_PAGE_SIZE = 100;
-const MAX_LIKE_PAGES = 2000;
-const DEFAULT_REQUEST_DELAY_MS = 600;
+ensureEnvLoaded();
+const _likes = resolveConfig().likes;
+const LIKES_PAGE_SIZE = _likes.likesPageSize;
+const MAX_LIKE_PAGES = _likes.maxLikePages;
+const DEFAULT_REQUEST_DELAY_MS = _likes.defaultRequestDelayMs;
 
 function parseArgs(argv) {
   const out = {
@@ -197,6 +201,8 @@ async function collectNewTweetIdsViaApi(
 
 async function main() {
   const args = parseArgs(process.argv);
+  const ctx = createAppContext({ warnLegacy: false });
+  try {
   const { handle, raw } = await loadConfigForHandle();
   const apiKey = await loadRettiwtApiKey(raw);
   const rettiwt = new Rettiwt({ apiKey });
@@ -343,6 +349,9 @@ async function main() {
   console.log(
     `チェックポイントを更新しました（先頭 ID: ${topNow}、先頭列 ${Math.min(topBatch.length, CHECKPOINT_TOP_COUNT)} 件を保存）。`
   );
+  } finally {
+    ctx.close();
+  }
 }
 
 main().catch((err) => {

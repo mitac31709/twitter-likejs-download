@@ -1,11 +1,15 @@
 'use strict';
 
+const { createAppContext } = require('../lib/app-context');
 const { migrateFromJson } = require('../lib/migrate-from-json');
-const { warnIfLegacyConfig } = require('../lib/config');
 
 async function main() {
-  warnIfLegacyConfig();
-  await migrateFromJson();
+  const ctx = createAppContext();
+  try {
+    await migrateFromJson();
+  } finally {
+    ctx.close();
+  }
 }
 
 main().catch((e) => {

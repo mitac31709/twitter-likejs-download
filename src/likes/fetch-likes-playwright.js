@@ -23,7 +23,8 @@
 
 const fs = require('fs-extra');
 const { chromium } = require('playwright');
-const paths = require('../lib/paths');
+const { resolveConfig, ensureEnvLoaded } = require('../lib/config');
+const { createAppContext } = require('../lib/app-context');
 const { renderStatusLines, markStatusDirty, resetStatusPanel } = require('../lib/status-panel');
 const { ensureLoggedIn } = require('../lib/playwright-auth');
 const {
@@ -43,10 +44,11 @@ const {
   MAX_SCROLLS,
 } = require('../lib/likes-sync');
 
-const PROFILE_DIR = paths.PLAYWRIGHT_PROFILE;
-
-const SCROLL_STEP_PX = 1400;
-const SCROLL_PAUSE_MS = 1100;
+ensureEnvLoaded();
+const _cfg = resolveConfig();
+const PROFILE_DIR = _cfg.paths.playwrightProfile;
+const SCROLL_STEP_PX = _cfg.playwright.scrollStepPx;
+const SCROLL_PAUSE_MS = _cfg.playwright.scrollPauseMs;
 
 function parseArgs(argv) {
   const out = {
@@ -198,6 +200,8 @@ async function collectNewTweetIds(
 
 async function main() {
   const args = parseArgs(process.argv);
+  const ctx = createAppContext({ warnLegacy: false });
+  try {
   const { handle } = await loadConfigForHandle();
   const checkpoint = await loadCheckpoint();
   const { top5: savedTop5, source: boundarySource, boundaryTweetId } = await resolveBoundarySequence(checkpoint);
@@ -353,6 +357,9 @@ async function main() {
     console.log(`チェックポイントを更新しました（先頭 ID: ${topNow}、先頭列 ${Math.min(topBatch.length, CHECKPOINT_TOP_COUNT)} 件を保存）。`);
   } finally {
     await context.close();
+  }
+  } finally {
+    ctx.close();
   }
 }
 

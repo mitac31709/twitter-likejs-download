@@ -3,10 +3,13 @@
 const fs = require('fs-extra');
 const { chromium } = require('playwright');
 const paths = require('../lib/paths');
+const { resolveConfig, ensureEnvLoaded } = require('../lib/config');
 const { loadConfigForHandle } = require('../lib/likes-sync');
 
-const PROFILE_DIR = paths.PLAYWRIGHT_PROFILE;
-const OUTPUT_PATH = paths.LIKES_API_SPEC;
+ensureEnvLoaded();
+const _cfg = resolveConfig();
+const PROFILE_DIR = _cfg.paths.playwrightProfile;
+const OUTPUT_PATH = _cfg.paths.likesApiSpec || paths.LIKES_API_SPEC;
 
 function parseArgs(argv) {
   const out = {

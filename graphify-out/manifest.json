@@ -15,9 +15,9 @@
     "semantic_hash": "f12082f89d15e3c6cc1e5a3c0e8cc6b4"
   },
   "package.json": {
-    "mtime": 1786386300.8354182,
-    "ast_hash": "ad8a907b6cbc334ad423028c0bf4b324",
-    "semantic_hash": "ad8a907b6cbc334ad423028c0bf4b324"
+    "mtime": 1786431036.6154978,
+    "ast_hash": "565887e850ba7afc8e60f0c444635a52",
+    "semantic_hash": ""
   },
   "run-check.ps1": {
     "mtime": 1786386001.3480034,
@@ -30,14 +30,14 @@
     "semantic_hash": "e11de3405d6cd40934c0d2d28ffa5eae"
   },
   "src/cli/db-migrate.js": {
-    "mtime": 1786386001.3520038,
-    "ast_hash": "45fcde37f1a22749357d52c759270399",
-    "semantic_hash": "45fcde37f1a22749357d52c759270399"
+    "mtime": 1786430957.8171432,
+    "ast_hash": "61417eb0e003ebcc5c2beda565b275b1",
+    "semantic_hash": ""
   },
   "src/cli/twitter-lib-spike.js": {
-    "mtime": 1786386001.353003,
-    "ast_hash": "920ec6bc58819617e555fa2ecaa56574",
-    "semantic_hash": "920ec6bc58819617e555fa2ecaa56574"
+    "mtime": 1786430953.2793105,
+    "ast_hash": "4bf017b1626ff9904f3fbdfb3738a661",
+    "semantic_hash": ""
   },
   "src/lib/batch.js": {
     "mtime": 1786386001.353003,
@@ -45,28 +45,28 @@
     "semantic_hash": "6173296676b97a2dde072d7b6cbf10b6"
   },
   "src/lib/config.js": {
-    "mtime": 1786386001.354003,
-    "ast_hash": "f46d4ebc7ccbd52b0e18e27936672309",
-    "semantic_hash": "f46d4ebc7ccbd52b0e18e27936672309"
+    "mtime": 1786430630.1771395,
+    "ast_hash": "4dbcd4e9a068f3e30bde3bb0e979c4bb",
+    "semantic_hash": ""
   },
   "src/lib/db.js": {
-    "mtime": 1786386001.3550024,
-    "ast_hash": "b5a3748437f88c9b2de28b711503c39e",
-    "semantic_hash": "b5a3748437f88c9b2de28b711503c39e"
+    "mtime": 1786430659.4985113,
+    "ast_hash": "327f15409b618c301a8d9f9a0214d978",
+    "semantic_hash": ""
   },
   "src/lib/error-manager.js": {
-    "mtime": 1786424060.549177,
-    "ast_hash": "464433e41a9f6e547ef87ddcb1afadda",
+    "mtime": 1786430722.5239768,
+    "ast_hash": "889fc901b37eef7f515e289337fd0b9a",
     "semantic_hash": ""
   },
   "src/lib/likes-sync.js": {
-    "mtime": 1786424065.5610783,
-    "ast_hash": "884419d5bfcd513fdbbee5c6070ce306",
+    "mtime": 1786430932.4024608,
+    "ast_hash": "8714a033e5a6172d5084d86c62d7f2f8",
     "semantic_hash": ""
   },
   "src/lib/media-download.js": {
-    "mtime": 1786424182.3916285,
-    "ast_hash": "3a0bc98af60df8d4d3f62c3005138447",
+    "mtime": 1786430768.448111,
+    "ast_hash": "b573d0d0408c148d6dc59337e26971bd",
     "semantic_hash": ""
   },
   "src/lib/migrate-from-json.js": {
@@ -80,54 +80,54 @@
     "semantic_hash": "c137df329f7cb7ded1a0e9a3181a2856"
   },
   "src/lib/paths.js": {
-    "mtime": 1786386001.3615124,
-    "ast_hash": "3aed570d1a36debebf0485f91364cd4e",
-    "semantic_hash": "3aed570d1a36debebf0485f91364cd4e"
+    "mtime": 1786430630.1771395,
+    "ast_hash": "cca616baf3ab244981756cb69232669a",
+    "semantic_hash": ""
   },
   "src/lib/playwright-auth.js": {
-    "mtime": 1786386001.3615124,
-    "ast_hash": "f3bd7d7eee47c3eae7d639f066cd9d95",
-    "semantic_hash": "f3bd7d7eee47c3eae7d639f066cd9d95"
+    "mtime": 1786430953.0045433,
+    "ast_hash": "5c49530e68b687ff070803726e446de5",
+    "semantic_hash": ""
   },
   "src/lib/repositories/checkpoint.js": {
-    "mtime": 1786386001.3635142,
-    "ast_hash": "c5125b45a6b7cfbd5694b726923a6362",
-    "semantic_hash": "c5125b45a6b7cfbd5694b726923a6362"
+    "mtime": 1786430698.2469077,
+    "ast_hash": "98479a10933d7c34294e674a65ffcbec",
+    "semantic_hash": ""
   },
   "src/lib/repositories/liked-tweets.js": {
-    "mtime": 1786386001.3635142,
-    "ast_hash": "6b655f40fab489db08dda7ab733de75f",
-    "semantic_hash": "6b655f40fab489db08dda7ab733de75f"
+    "mtime": 1786430668.712905,
+    "ast_hash": "b0da0ea0bf72749253fb2c05ed9ca9a7",
+    "semantic_hash": ""
   },
   "src/lib/repositories/media.js": {
-    "mtime": 1786424019.703174,
-    "ast_hash": "bf22695a846acf26dca9c8d00d950406",
+    "mtime": 1786430697.7759564,
+    "ast_hash": "442f3e568dc5ff21b6d150d985007799",
     "semantic_hash": ""
   },
   "src/lib/repositories/tweet-errors.js": {
-    "mtime": 1786386001.3655176,
-    "ast_hash": "4d8b108910fe2ca43e865f190ba11622",
-    "semantic_hash": "4d8b108910fe2ca43e865f190ba11622"
+    "mtime": 1786430685.0441058,
+    "ast_hash": "396aeaae0ff15cc1d316f7b6890b0814",
+    "semantic_hash": ""
   },
   "src/lib/repositories/tweet-status.js": {
-    "mtime": 1786386001.3655176,
-    "ast_hash": "cafb1dc64ad93a78403ae9c4bfd65e2c",
-    "semantic_hash": "cafb1dc64ad93a78403ae9c4bfd65e2c"
+    "mtime": 1786430677.3865168,
+    "ast_hash": "970db7e4835221749c792678b4a1174d",
+    "semantic_hash": ""
   },
   "src/lib/repositories/tweets.js": {
-    "mtime": 1786386001.3665159,
-    "ast_hash": "d55c8ed2543eca46b05c2fa0233ad291",
-    "semantic_hash": "d55c8ed2543eca46b05c2fa0233ad291"
+    "mtime": 1786430694.5078874,
+    "ast_hash": "a7b66522d875beee999ef411e6c6f3ac",
+    "semantic_hash": ""
   },
   "src/lib/status-panel.js": {
-    "mtime": 1786386001.3675134,
-    "ast_hash": "25c5267b29995ac46168029a609208ce",
-    "semantic_hash": "25c5267b29995ac46168029a609208ce"
+    "mtime": 1786430761.007805,
+    "ast_hash": "1a3fc30d6e231cba941d54bff19b9ae8",
+    "semantic_hash": ""
   },
   "src/lib/twitter/client.js": {
-    "mtime": 1786386001.3675134,
-    "ast_hash": "b8a13fe462601c917808ff3639322495",
-    "semantic_hash": "b8a13fe462601c917808ff3639322495"
+    "mtime": 1786430786.1072125,
+    "ast_hash": "71aeada3c2a899e981ff0cf7735c2ebb",
+    "semantic_hash": ""
   },
   "src/lib/twitter/normalize.js": {
     "mtime": 1786422991.514681,
@@ -135,39 +135,39 @@
     "semantic_hash": ""
   },
   "src/lib/twitter/rettiwt-provider.js": {
-    "mtime": 1786424074.0839653,
-    "ast_hash": "770509affcfa3209846dbbc571bc6408",
+    "mtime": 1786430776.9619448,
+    "ast_hash": "d35cee760f05bfc33f5ca1cc4703d4e2",
     "semantic_hash": ""
   },
   "src/lib/twitter/scraper-provider.js": {
-    "mtime": 1786386001.3705661,
-    "ast_hash": "2d728ab347e380c028a15b6334fad66f",
-    "semantic_hash": "2d728ab347e380c028a15b6334fad66f"
+    "mtime": 1786430772.5211034,
+    "ast_hash": "0df2f136d182d0271d2641d197af36a8",
+    "semantic_hash": ""
   },
   "src/likes/fetch-likes-playwright.js": {
-    "mtime": 1786386001.3725789,
-    "ast_hash": "ecf6fd45460d047d32d7a1f349893eef",
-    "semantic_hash": "ecf6fd45460d047d32d7a1f349893eef"
+    "mtime": 1786430963.6916225,
+    "ast_hash": "c2ac9b6c15b9ce3951e6d4f75b713169",
+    "semantic_hash": ""
   },
   "src/pipeline/check-success-fail.js": {
-    "mtime": 1786386001.3735795,
-    "ast_hash": "0b2b4517de7cea35a65b2cd937f12204",
-    "semantic_hash": "0b2b4517de7cea35a65b2cd937f12204"
+    "mtime": 1786430886.1601212,
+    "ast_hash": "7217acff698e057a818e2c4042f9b980",
+    "semantic_hash": ""
   },
   "src/pipeline/download-tweets.js": {
-    "mtime": 1786424424.456168,
-    "ast_hash": "78e306a9371a0a75475f6613834c1cef",
+    "mtime": 1786430831.2504346,
+    "ast_hash": "6c2239ea03a0719513af539ac4d9e7ec",
     "semantic_hash": ""
   },
   "src/pipeline/media-check-and-download.js": {
-    "mtime": 1786424058.2014432,
-    "ast_hash": "81323fee11f9bc2c03951cbb8891626b",
+    "mtime": 1786430886.065276,
+    "ast_hash": "6d05a499f12bdcaf7422b712ca02bf3e",
     "semantic_hash": ""
   },
   "src/tools/add-exif-to-images.js": {
-    "mtime": 1786386001.3765793,
-    "ast_hash": "99db2c6d0c19d759bbb84032c092fc82",
-    "semantic_hash": "99db2c6d0c19d759bbb84032c092fc82"
+    "mtime": 1786431019.3139553,
+    "ast_hash": "38c36fae647ef2778963dbbe28ae8a97",
+    "semantic_hash": ""
   },
   "src/tools/archive/redownload-images-with-orig.js": {
     "mtime": 1786386001.3775823,
@@ -175,29 +175,29 @@
     "semantic_hash": "d8c0a51571717560a15059beab020e64"
   },
   "src/tools/capture-likes-api-spec-playwright.js": {
-    "mtime": 1786386001.3785791,
-    "ast_hash": "043fdcf0136ff7612f7b9163e7b5dded",
-    "semantic_hash": "043fdcf0136ff7612f7b9163e7b5dded"
+    "mtime": 1786431016.7421017,
+    "ast_hash": "79106911d197510ec94d36797971fb04",
+    "semantic_hash": ""
   },
   "src/tools/error-utils.js": {
-    "mtime": 1786424060.7368295,
-    "ast_hash": "8784be4fb4cecc2277c3ed2058ac9e9e",
+    "mtime": 1786430932.4024608,
+    "ast_hash": "f4e8bf40b1e1ee9287a846ba137ab95a",
     "semantic_hash": ""
   },
   "src/tools/export-rettiwt-key-from-playwright.js": {
-    "mtime": 1786386001.3795793,
-    "ast_hash": "ea8c46d7141a83369bac358c9c2cfd42",
-    "semantic_hash": "ea8c46d7141a83369bac358c9c2cfd42"
+    "mtime": 1786431036.1829698,
+    "ast_hash": "c1db8f7130914282c539c9af33aabac7",
+    "semantic_hash": ""
   },
   "src/tools/fetch-likes-api-direct.js": {
-    "mtime": 1786386001.3805797,
-    "ast_hash": "0cea69fb6fc00ba802fad48cc8f0032f",
-    "semantic_hash": "0cea69fb6fc00ba802fad48cc8f0032f"
+    "mtime": 1786431006.5228024,
+    "ast_hash": "a49a192fc0d852623c8319b1a429ad9f",
+    "semantic_hash": ""
   },
   "src/tools/fetch-likes-rettiwt.js": {
-    "mtime": 1786386001.381579,
-    "ast_hash": "abd871c6a2827b1b35fa5b13688bd61d",
-    "semantic_hash": "abd871c6a2827b1b35fa5b13688bd61d"
+    "mtime": 1786430982.757957,
+    "ast_hash": "e2e882a4c3f3ec57372446c042f50a7e",
+    "semantic_hash": ""
   },
   "user-analysis/analyze-downloads-format.js": {
     "mtime": 1769516166.8346243,
@@ -225,8 +225,8 @@
     "semantic_hash": "9850fd35ee3d4d18d1008f9d59812d3e"
   },
   "README.md": {
-    "mtime": 1786424424.579001,
-    "ast_hash": "9e4d599fcfbc76e156ed30c2a9f91eb7",
+    "mtime": 1786430645.003369,
+    "ast_hash": "418ea6ecf3b028657f312ceef6bd723d",
     "semantic_hash": ""
   },
   "wordcloud-tweets.png": {
@@ -242,6 +242,41 @@
   "src/lib/like-js.js": {
     "mtime": 1786424418.2736776,
     "ast_hash": "b558e8d1cf35c3ac9e93826b75572fc9",
+    "semantic_hash": ""
+  },
+  "src/lib/app-context.js": {
+    "mtime": 1786430786.619901,
+    "ast_hash": "c95566d6c3f203cbd52002a2d9832f6a",
+    "semantic_hash": ""
+  },
+  "src/lib/error-types.js": {
+    "mtime": 1786430722.120277,
+    "ast_hash": "eaf366d8406fa9bb54234093ff9b35dd",
+    "semantic_hash": ""
+  },
+  "src/lib/state-store.js": {
+    "mtime": 1786430717.8522837,
+    "ast_hash": "e4a459293616fdf886af0ab13e652f3a",
+    "semantic_hash": ""
+  },
+  "src/tools/export-cookie-from-playwright.js": {
+    "mtime": 1786431016.3395345,
+    "ast_hash": "05d2665c9cbba2b27e4d9e00f902ca02",
+    "semantic_hash": ""
+  },
+  "test/config.test.js": {
+    "mtime": 1786431158.5300896,
+    "ast_hash": "d9befc207ca446e8e2c462473f6a8a7f",
+    "semantic_hash": ""
+  },
+  "test/runtime-context.test.js": {
+    "mtime": 1786431081.0720484,
+    "ast_hash": "c5b6c5c3f0d5f5e72a83985e059ddfc2",
+    "semantic_hash": ""
+  },
+  "test/state-store.test.js": {
+    "mtime": 1786431073.9149551,
+    "ast_hash": "5e94c91339e272c98bf2f1515f00c3af",
     "semantic_hash": ""
   }
 }

@@ -988,8 +988,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_config_warniflegacyconfig",
-      "community": 6,
-      "community_name": "migrate-from-json.js",
+      "community": 1,
+      "community_name": "redownload-status-only.js",
       "norm_label": "warniflegacyconfig()"
     },
     {
@@ -999,8 +999,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_db",
-      "community": 16,
-      "community_name": "Database Operations",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "db.js"
     },
     {
@@ -1010,8 +1010,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_db_path",
-      "community": 16,
-      "community_name": "Database Operations",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "path"
     },
     {
@@ -1021,8 +1021,8 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "src_lib_db_database",
-      "community": 16,
-      "community_name": "Database Operations",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "database"
     },
     {
@@ -1032,8 +1032,8 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "src_lib_db_fs",
-      "community": 16,
-      "community_name": "Database Operations",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "fs"
     },
     {
@@ -1043,8 +1043,8 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "src_lib_db_paths",
-      "community": 16,
-      "community_name": "Database Operations",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "paths"
     },
     {
@@ -1054,8 +1054,8 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "src_lib_db_runmigrations",
-      "community": 16,
-      "community_name": "Database Operations",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "{ runmigrations }"
     },
     {
@@ -1078,8 +1078,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_db_closedb",
-      "community": 16,
-      "community_name": "Database Operations",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "closedb()"
     },
     {
@@ -1090,8 +1090,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_db_withtransaction",
-      "community": 16,
-      "community_name": "Database Operations",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "withtransaction()"
     },
     {
@@ -1321,6 +1321,74 @@
       "norm_label": "determineerrortype()"
     },
     {
+      "label": "like-js.js",
+      "file_type": "code",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "src_lib_like_js",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
+      "norm_label": "like-js.js"
+    },
+    {
+      "label": "fs",
+      "file_type": "code",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L3",
+      "_origin": "ast",
+      "id": "src_lib_like_js_fs",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
+      "norm_label": "fs"
+    },
+    {
+      "label": "paths",
+      "file_type": "code",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L4",
+      "_origin": "ast",
+      "id": "src_lib_like_js_paths",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
+      "norm_label": "paths"
+    },
+    {
+      "label": "likedRepo",
+      "file_type": "code",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L5",
+      "_origin": "ast",
+      "id": "src_lib_like_js_likedrepo",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
+      "norm_label": "likedrepo"
+    },
+    {
+      "label": "parseLikeJsTweetIds()",
+      "file_type": "code",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L13",
+      "_callable": true,
+      "_origin": "ast",
+      "id": "src_lib_like_js_parselikejstweetids",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
+      "norm_label": "parselikejstweetids()"
+    },
+    {
+      "label": "syncLikedTweetsFromLikeJs()",
+      "file_type": "code",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L35",
+      "_callable": true,
+      "_origin": "ast",
+      "id": "src_lib_like_js_synclikedtweetsfromlikejs",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
+      "norm_label": "synclikedtweetsfromlikejs()"
+    },
+    {
       "label": "likes-sync.js",
       "file_type": "code",
       "source_file": "src/lib/likes-sync.js",
@@ -1328,7 +1396,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "likes-sync.js"
     },
     {
@@ -1339,7 +1407,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_fs",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "fs"
     },
     {
@@ -1350,7 +1418,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_paths",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "paths"
     },
     {
@@ -1361,7 +1429,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_getxhandle_readrettiwtapikey",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{ getxhandle, readrettiwtapikey }"
     },
     {
@@ -1372,7 +1440,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_likedrepo",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "likedrepo"
     },
     {
@@ -1383,7 +1451,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_checkpointrepo",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "checkpointrepo"
     },
     {
@@ -1395,7 +1463,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_parsecommonargs",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "parsecommonargs()"
     },
     {
@@ -1406,8 +1474,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_likes_sync_loadconfigforhandle",
-      "community": 0,
-      "community_name": "Status Management",
+      "community": 11,
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "loadconfigforhandle()"
     },
     {
@@ -1418,8 +1486,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_likes_sync_loadrettiwtapikeyfromconfig",
-      "community": 1,
-      "community_name": "redownload-status-only.js",
+      "community": 0,
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "loadrettiwtapikeyfromconfig()"
     },
     {
@@ -1431,7 +1499,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_loadcheckpoint",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "loadcheckpoint()"
     },
     {
@@ -1443,7 +1511,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_savecheckpoint",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "savecheckpoint()"
     },
     {
@@ -1455,7 +1523,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_gettoplikedtweetids",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "gettoplikedtweetids()"
     },
     {
@@ -1467,7 +1535,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_findtailoverlap",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "findtailoverlap()"
     },
     {
@@ -1479,7 +1547,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_indexofsubsequence",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "indexofsubsequence()"
     },
     {
@@ -1491,7 +1559,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_findboundarycutoff",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "findboundarycutoff()"
     },
     {
@@ -1503,7 +1571,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_resolveboundarysequence",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "resolveboundarysequence()"
     },
     {
@@ -1515,7 +1583,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_printfirstrunwarning",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "printfirstrunwarning()"
     },
     {
@@ -1527,7 +1595,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_buildlikeexportitems",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "buildlikeexportitems()"
     },
     {
@@ -1539,7 +1607,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_writediffoutputs",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "writediffoutputs()"
     },
     {
@@ -1550,8 +1618,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_likes_sync_insertlikedtweets",
-      "community": 0,
-      "community_name": "Status Management",
+      "community": 8,
+      "community_name": "download-tweets.js",
       "norm_label": "insertlikedtweets()"
     },
     {
@@ -1563,7 +1631,7 @@
       "_origin": "ast",
       "id": "src_lib_likes_sync_resolvemaxtocollect",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "resolvemaxtocollect()"
     },
     {
@@ -2013,10 +2081,21 @@
       "norm_label": "tweetsrepo"
     },
     {
+      "label": "{ parseLikeJsTweetIds }",
+      "file_type": "code",
+      "source_file": "src/lib/migrate-from-json.js",
+      "source_location": "L16",
+      "_origin": "ast",
+      "id": "src_lib_migrate_from_json_parselikejstweetids",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
+      "norm_label": "{ parselikejstweetids }"
+    },
+    {
       "label": "streamParseLikeJs()",
       "file_type": "code",
       "source_file": "src/lib/migrate-from-json.js",
-      "source_location": "L17",
+      "source_location": "L18",
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_migrate_from_json_streamparselikejs",
@@ -2028,7 +2107,7 @@
       "label": "migrateDownloadsTweets()",
       "file_type": "code",
       "source_file": "src/lib/migrate-from-json.js",
-      "source_location": "L48",
+      "source_location": "L27",
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_migrate_from_json_migratedownloadstweets",
@@ -2040,7 +2119,7 @@
       "label": "migrateFromJson()",
       "file_type": "code",
       "source_file": "src/lib/migrate-from-json.js",
-      "source_location": "L82",
+      "source_location": "L61",
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_migrate_from_json_migratefromjson",
@@ -2055,8 +2134,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_migrations",
-      "community": 16,
-      "community_name": "Database Operations",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "migrations.js"
     },
     {
@@ -2067,8 +2146,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_migrations_runmigrations",
-      "community": 16,
-      "community_name": "Database Operations",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "runmigrations()"
     },
     {
@@ -2078,8 +2157,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_paths",
-      "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
       "norm_label": "paths.js"
     },
     {
@@ -2089,8 +2168,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_paths_path",
-      "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
       "norm_label": "path"
     },
     {
@@ -2100,8 +2179,8 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "src_lib_paths_dotenv",
-      "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
       "norm_label": "dotenv"
     },
     {
@@ -2111,8 +2190,8 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "src_lib_paths_root",
-      "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
       "norm_label": "root"
     },
     {
@@ -2122,8 +2201,8 @@
       "source_location": "L9",
       "_origin": "ast",
       "id": "src_lib_paths_paths",
-      "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community": 6,
+      "community_name": "migrate-from-json.js",
       "norm_label": "paths"
     },
     {
@@ -2168,8 +2247,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_checkpoint",
-      "community": 22,
-      "community_name": "Checkpoint Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "checkpoint.js"
     },
     {
@@ -2179,8 +2258,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_checkpoint_getdb",
-      "community": 22,
-      "community_name": "Checkpoint Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "{ getdb }"
     },
     {
@@ -2191,8 +2270,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_checkpoint_loadcheckpoint",
-      "community": 22,
-      "community_name": "Checkpoint Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "loadcheckpoint()"
     },
     {
@@ -2203,8 +2282,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_checkpoint_savecheckpoint",
-      "community": 22,
-      "community_name": "Checkpoint Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "savecheckpoint()"
     },
     {
@@ -2215,8 +2294,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_checkpoint_importfromjson",
-      "community": 22,
-      "community_name": "Checkpoint Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "importfromjson()"
     },
     {
@@ -2226,8 +2305,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets",
-      "community": 17,
-      "community_name": "Liked Tweets Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "liked-tweets.js"
     },
     {
@@ -2237,8 +2316,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets_getdb",
-      "community": 17,
-      "community_name": "Liked Tweets Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "{ getdb }"
     },
     {
@@ -2249,8 +2328,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets_gettoplikedtweetids",
-      "community": 17,
-      "community_name": "Liked Tweets Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "gettoplikedtweetids()"
     },
     {
@@ -2261,8 +2340,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets_getalllikedtweetids",
-      "community": 17,
-      "community_name": "Liked Tweets Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "getalllikedtweetids()"
     },
     {
@@ -2273,8 +2352,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets_getlikedcount",
-      "community": 17,
-      "community_name": "Liked Tweets Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "getlikedcount()"
     },
     {
@@ -2285,8 +2364,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets_getminsortorder",
-      "community": 17,
-      "community_name": "Liked Tweets Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "getminsortorder()"
     },
     {
@@ -2297,8 +2376,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets_insertlikedtweets",
-      "community": 17,
-      "community_name": "Liked Tweets Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "insertlikedtweets()"
     },
     {
@@ -2309,8 +2388,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets_bulkinsertlikedtweetsfromexport",
-      "community": 17,
-      "community_name": "Liked Tweets Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "bulkinsertlikedtweetsfromexport()"
     },
     {
@@ -2556,8 +2635,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status",
-      "community": 20,
-      "community_name": "tweet-status.js",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "tweet-status.js"
     },
     {
@@ -2567,8 +2646,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status_getdb",
-      "community": 20,
-      "community_name": "tweet-status.js",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "{ getdb }"
     },
     {
@@ -2579,8 +2658,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status_loadprocessedsnapshot",
-      "community": 20,
-      "community_name": "tweet-status.js",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "loadprocessedsnapshot()"
     },
     {
@@ -2591,8 +2670,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status_setstatus",
-      "community": 20,
-      "community_name": "tweet-status.js",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "setstatus()"
     },
     {
@@ -2603,8 +2682,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status_removestatus",
-      "community": 20,
-      "community_name": "tweet-status.js",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "removestatus()"
     },
     {
@@ -2615,8 +2694,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status_getstatuscounts",
-      "community": 20,
-      "community_name": "tweet-status.js",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "getstatuscounts()"
     },
     {
@@ -2627,8 +2706,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status_getsuccessfulidswithmedia",
-      "community": 20,
-      "community_name": "tweet-status.js",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "getsuccessfulidswithmedia()"
     },
     {
@@ -2639,8 +2718,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status_isprocessed",
-      "community": 20,
-      "community_name": "tweet-status.js",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "isprocessed()"
     },
     {
@@ -2651,8 +2730,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status_getstatus",
-      "community": 20,
-      "community_name": "tweet-status.js",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "getstatus()"
     },
     {
@@ -2663,8 +2742,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status_importfromjsonsnapshot",
-      "community": 20,
-      "community_name": "tweet-status.js",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "importfromjsonsnapshot()"
     },
     {
@@ -2674,8 +2753,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_tweets",
-      "community": 21,
-      "community_name": "Tweet Record Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "tweets.js"
     },
     {
@@ -2685,8 +2764,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_tweets_getdb",
-      "community": 21,
-      "community_name": "Tweet Record Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "{ getdb }"
     },
     {
@@ -2697,8 +2776,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweets_savetweetrecord",
-      "community": 21,
-      "community_name": "Tweet Record Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "savetweetrecord()"
     },
     {
@@ -2709,8 +2788,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweets_gettweetrecord",
-      "community": 21,
-      "community_name": "Tweet Record Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "gettweetrecord()"
     },
     {
@@ -2721,8 +2800,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweets_hastweetrecord",
-      "community": 21,
-      "community_name": "Tweet Record Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "hastweetrecord()"
     },
     {
@@ -2733,8 +2812,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweets_getmediaitems",
-      "community": 21,
-      "community_name": "Tweet Record Management",
+      "community": 7,
+      "community_name": "getDb",
       "norm_label": "getmediaitems()"
     },
     {
@@ -2745,7 +2824,7 @@
       "_origin": "ast",
       "id": "src_lib_status_panel",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "status-panel.js"
     },
     {
@@ -2757,7 +2836,7 @@
       "_origin": "ast",
       "id": "src_lib_status_panel_markstatusdirty",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "markstatusdirty()"
     },
     {
@@ -2769,7 +2848,7 @@
       "_origin": "ast",
       "id": "src_lib_status_panel_resetstatuspanel",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "resetstatuspanel()"
     },
     {
@@ -2781,7 +2860,7 @@
       "_origin": "ast",
       "id": "src_lib_status_panel_renderstatuslines",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "renderstatuslines()"
     },
     {
@@ -3020,7 +3099,7 @@
       "_origin": "ast",
       "id": "src_likes_fetch_likes_playwright",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "fetch-likes-playwright.js"
     },
     {
@@ -3031,7 +3110,7 @@
       "_origin": "ast",
       "id": "src_likes_fetch_likes_playwright_fs",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "fs"
     },
     {
@@ -3042,7 +3121,7 @@
       "_origin": "ast",
       "id": "src_likes_fetch_likes_playwright_chromium",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{ chromium }"
     },
     {
@@ -3053,7 +3132,7 @@
       "_origin": "ast",
       "id": "src_likes_fetch_likes_playwright_paths",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "paths"
     },
     {
@@ -3064,7 +3143,7 @@
       "_origin": "ast",
       "id": "src_likes_fetch_likes_playwright_renderstatuslines_markstatusdirty_resetstatuspanel",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{ renderstatuslines, markstatusdirty, resetstatuspanel }"
     },
     {
@@ -3075,7 +3154,7 @@
       "_origin": "ast",
       "id": "src_likes_fetch_likes_playwright_ensureloggedin",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{ ensureloggedin }"
     },
     {
@@ -3086,7 +3165,7 @@
       "_origin": "ast",
       "id": "src_likes_fetch_likes_playwright_loadcheckpoint_savecheckpoint_loadconfigforhandle_resolveboundarysequence_findtailoverlap_findboundarycutoff_printfirstrunwarning_writediffoutputs_insertlikedtweets_resolvemaxtocollect_parsecommonargs_checkpoint_top_count_stall_scrolls_before_boundary_max_scrolls",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{\r\n  loadcheckpoint,\r\n  savecheckpoint,\r\n  loadconfigforhandle,\r\n  resolveboundarysequence,\r\n  findtailoverlap,\r\n  findboundarycutoff,\r\n  printfirstrunwarning,\r\n  writediffoutputs,\r\n  insertlikedtweets,\r\n  resolvemaxtocollect,\r\n  parsecommonargs,\r\n  checkpoint_top_count,\r\n  stall_scrolls_before_boundary,\r\n  max_scrolls,\r\n}"
     },
     {
@@ -3098,7 +3177,7 @@
       "_origin": "ast",
       "id": "src_likes_fetch_likes_playwright_parseargs",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "parseargs()"
     },
     {
@@ -3110,7 +3189,7 @@
       "_origin": "ast",
       "id": "src_likes_fetch_likes_playwright_extractvisibletweetids",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "extractvisibletweetids()"
     },
     {
@@ -3122,7 +3201,7 @@
       "_origin": "ast",
       "id": "src_likes_fetch_likes_playwright_collectnewtweetids",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "collectnewtweetids()"
     },
     {
@@ -3134,7 +3213,7 @@
       "_origin": "ast",
       "id": "src_likes_fetch_likes_playwright_main",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "main()"
     },
     {
@@ -3429,10 +3508,21 @@
       "norm_label": "{ insertlikedtweets }"
     },
     {
+      "label": "{ syncLikedTweetsFromLikeJs }",
+      "file_type": "code",
+      "source_file": "src/pipeline/download-tweets.js",
+      "source_location": "L15",
+      "_origin": "ast",
+      "id": "src_pipeline_download_tweets_synclikedtweetsfromlikejs",
+      "community": 8,
+      "community_name": "download-tweets.js",
+      "norm_label": "{ synclikedtweetsfromlikejs }"
+    },
+    {
       "label": "errorManager",
       "file_type": "code",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L17",
+      "source_location": "L18",
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_errormanager",
       "community": 8,
@@ -3443,7 +3533,7 @@
       "label": "progressInfo",
       "file_type": "code",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L18",
+      "source_location": "L19",
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_progressinfo",
       "community": 8,
@@ -3454,19 +3544,19 @@
       "label": "initConfig()",
       "file_type": "code",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L28",
+      "source_location": "L29",
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_initconfig",
-      "community": 1,
-      "community_name": "redownload-status-only.js",
+      "community": 8,
+      "community_name": "download-tweets.js",
       "norm_label": "initconfig()"
     },
     {
       "label": "log()",
       "file_type": "code",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L33",
+      "source_location": "L34",
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_log",
@@ -3478,19 +3568,19 @@
       "label": "updateProgress()",
       "file_type": "code",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L40",
+      "source_location": "L41",
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_updateprogress",
-      "community": 8,
-      "community_name": "download-tweets.js",
+      "community": 0,
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "updateprogress()"
     },
     {
       "label": "formatErrorOutput()",
       "file_type": "code",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L67",
+      "source_location": "L68",
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_formaterroroutput",
@@ -3502,7 +3592,7 @@
       "label": "loadPlaywrightDiffTweetIds()",
       "file_type": "code",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L79",
+      "source_location": "L80",
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_loadplaywrightdifftweetids",
@@ -3514,7 +3604,7 @@
       "label": "FAILED_RETRY_LIMIT_PER_RUN",
       "file_type": "code",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L99",
+      "source_location": "L100",
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_failed_retry_limit_per_run",
       "community": 8,
@@ -3525,7 +3615,7 @@
       "label": "getPendingTweetIds()",
       "file_type": "code",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L109",
+      "source_location": "L110",
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_getpendingtweetids",
@@ -3537,7 +3627,7 @@
       "label": "downloadTweet()",
       "file_type": "code",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L130",
+      "source_location": "L131",
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_downloadtweet",
@@ -3549,7 +3639,7 @@
       "label": "main()",
       "file_type": "code",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L183",
+      "source_location": "L184",
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_main",
@@ -4337,7 +4427,7 @@
       "_origin": "ast",
       "id": "src_tools_capture_likes_api_spec_playwright",
       "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "capture-likes-api-spec-playwright.js"
     },
     {
@@ -4348,7 +4438,7 @@
       "_origin": "ast",
       "id": "src_tools_capture_likes_api_spec_playwright_fs",
       "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "fs"
     },
     {
@@ -4359,7 +4449,7 @@
       "_origin": "ast",
       "id": "src_tools_capture_likes_api_spec_playwright_chromium",
       "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "{ chromium }"
     },
     {
@@ -4370,7 +4460,7 @@
       "_origin": "ast",
       "id": "src_tools_capture_likes_api_spec_playwright_paths",
       "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "paths"
     },
     {
@@ -4381,7 +4471,7 @@
       "_origin": "ast",
       "id": "src_tools_capture_likes_api_spec_playwright_loadconfigforhandle",
       "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "{ loadconfigforhandle }"
     },
     {
@@ -4393,7 +4483,7 @@
       "_origin": "ast",
       "id": "src_tools_capture_likes_api_spec_playwright_parseargs",
       "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "parseargs()"
     },
     {
@@ -4405,7 +4495,7 @@
       "_origin": "ast",
       "id": "src_tools_capture_likes_api_spec_playwright_waitforloginorhome",
       "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "waitforloginorhome()"
     },
     {
@@ -4417,7 +4507,7 @@
       "_origin": "ast",
       "id": "src_tools_capture_likes_api_spec_playwright_ensureloggedin",
       "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "ensureloggedin()"
     },
     {
@@ -4429,7 +4519,7 @@
       "_origin": "ast",
       "id": "src_tools_capture_likes_api_spec_playwright_parselikesurl",
       "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "parselikesurl()"
     },
     {
@@ -4441,7 +4531,7 @@
       "_origin": "ast",
       "id": "src_tools_capture_likes_api_spec_playwright_pickheaders",
       "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "pickheaders()"
     },
     {
@@ -4453,7 +4543,7 @@
       "_origin": "ast",
       "id": "src_tools_capture_likes_api_spec_playwright_main",
       "community": 11,
-      "community_name": "Path and Configuration Parsing",
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "main()"
     },
     {
@@ -4728,7 +4818,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "fetch-likes-api-direct.js"
     },
     {
@@ -4739,7 +4829,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_paths",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "paths"
     },
     {
@@ -4750,7 +4840,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_fs",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "fs"
     },
     {
@@ -4761,7 +4851,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_renderstatuslines_markstatusdirty_resetstatuspanel",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{ renderstatuslines, markstatusdirty, resetstatuspanel }"
     },
     {
@@ -4772,7 +4862,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_loadconfigforhandle_loadrettiwtapikey_loadcheckpoint_savecheckpoint_resolveboundarysequence_findtailoverlap_findboundarycutoff_printfirstrunwarning_writediffoutputs_insertlikedtweets_resolvemaxtocollect_parsecommonargs_checkpoint_top_count",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{\r\n  loadconfigforhandle,\r\n  loadrettiwtapikey,\r\n  loadcheckpoint,\r\n  savecheckpoint,\r\n  resolveboundarysequence,\r\n  findtailoverlap,\r\n  findboundarycutoff,\r\n  printfirstrunwarning,\r\n  writediffoutputs,\r\n  insertlikedtweets,\r\n  resolvemaxtocollect,\r\n  parsecommonargs,\r\n  checkpoint_top_count,\r\n}"
     },
     {
@@ -4783,7 +4873,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_default_features",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "default_features"
     },
     {
@@ -4794,7 +4884,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_default_field_toggles",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "default_field_toggles"
     },
     {
@@ -4806,7 +4896,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_loadlikesapispec",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "loadlikesapispec()"
     },
     {
@@ -4818,7 +4908,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_parseargs",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "parseargs()"
     },
     {
@@ -4830,7 +4920,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_sleep",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "sleep()"
     },
     {
@@ -4842,7 +4932,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_parsecookierecord",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "parsecookierecord()"
     },
     {
@@ -4854,7 +4944,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_normalizecookievalue",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "normalizecookievalue()"
     },
     {
@@ -4866,7 +4956,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_decodeapikeytocookies",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "decodeapikeytocookies()"
     },
     {
@@ -4878,7 +4968,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_buildcookieheader",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "buildcookieheader()"
     },
     {
@@ -4890,7 +4980,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_getretryafterms",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "getretryafterms()"
     },
     {
@@ -4902,7 +4992,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_compute429backoffms",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "compute429backoffms()"
     },
     {
@@ -4914,7 +5004,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_inferuserid",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "inferuserid()"
     },
     {
@@ -4926,7 +5016,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_deepcollectvalues",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "deepcollectvalues()"
     },
     {
@@ -4938,7 +5028,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_normalizetweetid",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "normalizetweetid()"
     },
     {
@@ -4950,7 +5040,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_picktweetidfromentry",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "picktweetidfromentry()"
     },
     {
@@ -4962,7 +5052,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_extracttweetidsfromlikesresponse",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "extracttweetidsfromlikesresponse()"
     },
     {
@@ -4974,7 +5064,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_extractcursor",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "extractcursor()"
     },
     {
@@ -4986,7 +5076,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_fetchlikespage",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "fetchlikespage()"
     },
     {
@@ -4998,7 +5088,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_collectnewtweetidsviadirectapi",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "collectnewtweetidsviadirectapi()"
     },
     {
@@ -5010,7 +5100,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_api_direct_main",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "main()"
     },
     {
@@ -5021,7 +5111,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_rettiwt",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "fetch-likes-rettiwt.js"
     },
     {
@@ -5032,7 +5122,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_rettiwt_rettiwt",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{ rettiwt }"
     },
     {
@@ -5043,7 +5133,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_rettiwt_renderstatuslines_markstatusdirty_resetstatuspanel",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{ renderstatuslines, markstatusdirty, resetstatuspanel }"
     },
     {
@@ -5054,7 +5144,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_rettiwt_loadconfigforhandle_loadrettiwtapikey_loadcheckpoint_savecheckpoint_resolveboundarysequence_findtailoverlap_findboundarycutoff_printfirstrunwarning_writediffoutputs_insertlikedtweets_resolvemaxtocollect_parsecommonargs_checkpoint_top_count",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{\r\n  loadconfigforhandle,\r\n  loadrettiwtapikey,\r\n  loadcheckpoint,\r\n  savecheckpoint,\r\n  resolveboundarysequence,\r\n  findtailoverlap,\r\n  findboundarycutoff,\r\n  printfirstrunwarning,\r\n  writediffoutputs,\r\n  insertlikedtweets,\r\n  resolvemaxtocollect,\r\n  parsecommonargs,\r\n  checkpoint_top_count,\r\n}"
     },
     {
@@ -5066,7 +5156,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_rettiwt_parseargs",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "parseargs()"
     },
     {
@@ -5078,7 +5168,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_rettiwt_sleep",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "sleep()"
     },
     {
@@ -5090,7 +5180,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_rettiwt_isrettiwtparsecrash",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "isrettiwtparsecrash()"
     },
     {
@@ -5102,7 +5192,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_rettiwt_fetchlikespage",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "fetchlikespage()"
     },
     {
@@ -5114,7 +5204,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_rettiwt_tweetidsfromcursoredpage",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "tweetidsfromcursoredpage()"
     },
     {
@@ -5126,7 +5216,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_rettiwt_collectnewtweetidsviaapi",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "collectnewtweetidsviaapi()"
     },
     {
@@ -5138,7 +5228,7 @@
       "_origin": "ast",
       "id": "src_tools_fetch_likes_rettiwt_main",
       "community": 0,
-      "community_name": "Status Management",
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "main()"
     },
     {
@@ -5962,7 +6052,7 @@
       "label": "\u3044\u3044\u306d\u540c\u671f",
       "file_type": "document",
       "source_file": "README.md",
-      "source_location": "L45",
+      "source_location": "L46",
       "_origin": "ast",
       "id": "readme_\u3044\u3044\u306d\u540c\u671f",
       "community": 29,
@@ -5973,7 +6063,7 @@
       "label": "\u9375\u30a2\u30ab\u30a6\u30f3\u30c8\u306e\u30c4\u30a4\u30fc\u30c8",
       "file_type": "document",
       "source_file": "README.md",
-      "source_location": "L53",
+      "source_location": "L55",
       "_origin": "ast",
       "id": "readme_\u9375\u30a2\u30ab\u30a6\u30f3\u30c8\u306e\u30c4\u30a4\u30fc\u30c8",
       "community": 29,
@@ -5984,7 +6074,7 @@
       "label": "\u30e9\u30a4\u30d6\u30e9\u30ea",
       "file_type": "document",
       "source_file": "README.md",
-      "source_location": "L57",
+      "source_location": "L59",
       "_origin": "ast",
       "id": "readme_\u30e9\u30a4\u30d6\u30e9\u30ea",
       "community": 29,
@@ -5995,7 +6085,7 @@
       "label": "\u30bb\u30ad\u30e5\u30ea\u30c6\u30a3",
       "file_type": "document",
       "source_file": "README.md",
-      "source_location": "L65",
+      "source_location": "L67",
       "_origin": "ast",
       "id": "readme_\u30bb\u30ad\u30e5\u30ea\u30c6\u30a3",
       "community": 29,
@@ -7514,7 +7604,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L30",
+      "source_location": "L31",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_initconfig",
@@ -7562,7 +7652,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L29",
+      "source_location": "L30",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_initconfig",
@@ -7821,7 +7911,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/lib/migrate-from-json.js",
-      "source_location": "L84",
+      "source_location": "L63",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_migrate_from_json_migratefromjson",
@@ -8812,7 +8902,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L152",
+      "source_location": "L153",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_downloadtweet",
@@ -8889,6 +8979,171 @@
       "_origin": "ast",
       "source": "user_analysis_redownload_status_only_downloadtweet",
       "target": "src_lib_error_manager_determineerrortype"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L3",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_like_js",
+      "target": "src_lib_like_js_fs",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L5",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_like_js",
+      "target": "src_lib_like_js_likedrepo",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "indirect_call",
+      "confidence": "INFERRED",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L51",
+      "weight": 1.0,
+      "_origin": "ast",
+      "context": "collection",
+      "source": "src_lib_like_js",
+      "target": "src_lib_like_js_parselikejstweetids",
+      "confidence_score": 0.5
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L4",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_like_js",
+      "target": "src_lib_like_js_paths",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "indirect_call",
+      "confidence": "INFERRED",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L52",
+      "weight": 1.0,
+      "_origin": "ast",
+      "context": "collection",
+      "source": "src_lib_like_js",
+      "target": "src_lib_like_js_synclikedtweetsfromlikejs",
+      "confidence_score": 0.5
+    },
+    {
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L4",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_like_js",
+      "target": "src_lib_paths",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L5",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_like_js",
+      "target": "src_lib_repositories_liked_tweets",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/migrate-from-json.js",
+      "source_location": "L16",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_migrate_from_json",
+      "target": "src_lib_like_js",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "src/pipeline/download-tweets.js",
+      "source_location": "L15",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_pipeline_download_tweets",
+      "target": "src_lib_like_js",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/like-js.js",
+      "source_location": "L39",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_like_js_synclikedtweetsfromlikejs",
+      "target": "src_lib_like_js_parselikejstweetids",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/migrate-from-json.js",
+      "source_location": "L16",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_migrate_from_json",
+      "target": "src_lib_like_js_parselikejstweetids",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "src/lib/migrate-from-json.js",
+      "source_location": "L20",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_migrate_from_json_streamparselikejs",
+      "target": "src_lib_like_js_parselikejstweetids"
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "src/pipeline/download-tweets.js",
+      "source_location": "L15",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_pipeline_download_tweets",
+      "target": "src_lib_like_js_synclikedtweetsfromlikejs",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "src/pipeline/download-tweets.js",
+      "source_location": "L190",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_pipeline_download_tweets_main",
+      "target": "src_lib_like_js_synclikedtweetsfromlikejs"
     },
     {
       "relation": "indirect_call",
@@ -9971,7 +10226,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L190",
+      "source_location": "L201",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_main",
@@ -10726,7 +10981,7 @@
       "relation": "indirect_call",
       "confidence": "INFERRED",
       "source_file": "src/lib/migrate-from-json.js",
-      "source_location": "L132",
+      "source_location": "L111",
       "weight": 1.0,
       "_origin": "ast",
       "context": "collection",
@@ -10738,13 +10993,24 @@
       "relation": "indirect_call",
       "confidence": "INFERRED",
       "source_file": "src/lib/migrate-from-json.js",
-      "source_location": "L130",
+      "source_location": "L109",
       "weight": 1.0,
       "_origin": "ast",
       "context": "collection",
       "source": "src_lib_migrate_from_json",
       "target": "src_lib_migrate_from_json_migratefromjson",
       "confidence_score": 0.5
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/migrate-from-json.js",
+      "source_location": "L16",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_migrate_from_json",
+      "target": "src_lib_migrate_from_json_parselikejstweetids",
+      "confidence_score": 1.0
     },
     {
       "relation": "contains",
@@ -10794,7 +11060,7 @@
       "relation": "indirect_call",
       "confidence": "INFERRED",
       "source_file": "src/lib/migrate-from-json.js",
-      "source_location": "L131",
+      "source_location": "L110",
       "weight": 1.0,
       "_origin": "ast",
       "context": "collection",
@@ -10902,7 +11168,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/lib/migrate-from-json.js",
-      "source_location": "L113",
+      "source_location": "L92",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_migrate_from_json_migratefromjson",
@@ -10914,7 +11180,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/lib/migrate-from-json.js",
-      "source_location": "L118",
+      "source_location": "L97",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_migrate_from_json_migratefromjson",
@@ -11972,7 +12238,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L34",
+      "source_location": "L35",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_log",
@@ -11984,7 +12250,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L211",
+      "source_location": "L222",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_main",
@@ -12080,7 +12346,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L210",
+      "source_location": "L221",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_main",
@@ -12176,7 +12442,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L57",
+      "source_location": "L58",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_updateprogress",
@@ -12330,7 +12596,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L135",
+      "source_location": "L136",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_downloadtweet",
@@ -12522,7 +12788,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L163",
+      "source_location": "L164",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_downloadtweet",
@@ -13020,7 +13286,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L130",
+      "source_location": "L131",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
@@ -13031,7 +13297,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L17",
+      "source_location": "L18",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
@@ -13053,7 +13319,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L99",
+      "source_location": "L100",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
@@ -13075,7 +13341,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L67",
+      "source_location": "L68",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
@@ -13097,7 +13363,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L109",
+      "source_location": "L110",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
@@ -13119,7 +13385,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L28",
+      "source_location": "L29",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
@@ -13152,7 +13418,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L79",
+      "source_location": "L80",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
@@ -13163,7 +13429,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L33",
+      "source_location": "L34",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
@@ -13174,7 +13440,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L183",
+      "source_location": "L184",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
@@ -13218,7 +13484,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L18",
+      "source_location": "L19",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
@@ -13234,6 +13500,17 @@
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
       "target": "src_pipeline_download_tweets_statusrepo",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "src/pipeline/download-tweets.js",
+      "source_location": "L15",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_pipeline_download_tweets",
+      "target": "src_pipeline_download_tweets_synclikedtweetsfromlikejs",
       "confidence_score": 1.0
     },
     {
@@ -13262,7 +13539,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L40",
+      "source_location": "L41",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets",
@@ -13274,7 +13551,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L185",
+      "source_location": "L186",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_main",
@@ -13286,7 +13563,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L191",
+      "source_location": "L192",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_main",
@@ -13298,7 +13575,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L221",
+      "source_location": "L232",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_main",
@@ -13310,7 +13587,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L254",
+      "source_location": "L265",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_main",
@@ -13322,7 +13599,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L188",
+      "source_location": "L199",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_main",
@@ -13334,7 +13611,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L197",
+      "source_location": "L208",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_main",
@@ -13346,7 +13623,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/pipeline/download-tweets.js",
-      "source_location": "L224",
+      "source_location": "L235",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_pipeline_download_tweets_main",
@@ -16566,7 +16843,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "README.md",
-      "source_location": "L45",
+      "source_location": "L46",
       "weight": 1.0,
       "_origin": "ast",
       "source": "readme_twitter_likejs_download",
@@ -16577,7 +16854,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "README.md",
-      "source_location": "L65",
+      "source_location": "L67",
       "weight": 1.0,
       "_origin": "ast",
       "source": "readme_twitter_likejs_download",
@@ -16610,7 +16887,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "README.md",
-      "source_location": "L57",
+      "source_location": "L59",
       "weight": 1.0,
       "_origin": "ast",
       "source": "readme_twitter_likejs_download",
@@ -16632,7 +16909,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "README.md",
-      "source_location": "L53",
+      "source_location": "L55",
       "weight": 1.0,
       "_origin": "ast",
       "source": "readme_twitter_likejs_download",
@@ -16663,5 +16940,5 @@
     }
   ],
   "hyperedges": [],
-  "built_at_commit": "b8d4698bfb4972d5e8a2726e102962a35b40293d"
+  "built_at_commit": "43c8d600e9cc8ef28e6352aa8eae379dd355c4b6"
 }

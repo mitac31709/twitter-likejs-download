@@ -1,11 +1,13 @@
 'use strict';
 
 const path = require('path');
-const dotenv = require('dotenv');
 
 const ROOT = path.resolve(__dirname, '../..');
-dotenv.config({ path: path.join(ROOT, '.env') });
 
+/**
+ * Path constants only. Do not load dotenv here — call `resolveConfig()` / `ensureEnvLoaded()`
+ * from config.js before reading process.env-dependent values.
+ */
 const paths = {
   ROOT,
   DATA_DIR: path.join(ROOT, 'data'),
@@ -23,16 +25,24 @@ const paths = {
   LIKES_DIFF_JSON: path.join(ROOT, 'likes-playwright-diff.json'),
   LIKES_DIFF_JS: path.join(ROOT, 'likes-playwright-diff.part0.js'),
   LIKES_API_SPEC: path.join(ROOT, 'likes-api-spec.json'),
-  PLAYWRIGHT_PROFILE: path.join(
-    ROOT,
-    process.env.PLAYWRIGHT_PROFILE_DIR || '.playwright-twitter-profile'
-  ),
+  DEFAULT_PLAYWRIGHT_PROFILE: path.join(ROOT, '.playwright-twitter-profile'),
+  DEFAULT_DB_PATH: path.join(ROOT, 'data', 'tweets.db'),
+  /** @deprecated Use resolveConfig().paths.playwrightProfile — kept for legacy callers */
+  get PLAYWRIGHT_PROFILE() {
+    const { ensureEnvLoaded } = require('./config');
+    ensureEnvLoaded();
+    const dir = process.env.PLAYWRIGHT_PROFILE_DIR || '.playwright-twitter-profile';
+    return path.isAbsolute(dir) ? dir : path.join(ROOT, dir);
+  },
   getDbPath() {
-    return process.env.SQLITE_DB_PATH
-      ? path.isAbsolute(process.env.SQLITE_DB_PATH)
+    const { ensureEnvLoaded } = require('./config');
+    ensureEnvLoaded();
+    if (process.env.SQLITE_DB_PATH) {
+      return path.isAbsolute(process.env.SQLITE_DB_PATH)
         ? process.env.SQLITE_DB_PATH
-        : path.join(ROOT, process.env.SQLITE_DB_PATH)
-      : path.join(ROOT, 'data', 'tweets.db');
+        : path.join(ROOT, process.env.SQLITE_DB_PATH);
+    }
+    return path.join(ROOT, 'data', 'tweets.db');
   },
 };
 

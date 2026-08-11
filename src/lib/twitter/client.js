@@ -1,32 +1,45 @@
 'use strict';
 
-const scraperProvider = require('./scraper-provider');
-const rettiwtProvider = require('./rettiwt-provider');
+const { createScraperProvider } = require('./scraper-provider');
+const { createRettiwtProvider } = require('./rettiwt-provider');
 
 /**
- * @param {string} tweetId
- * @returns {Promise<{ ok: boolean, record?: object, error?: string, provider?: string }>}
+ * @param {{ cookie?: string|null, rettiwtApiKey?: string|null }} [options]
  */
-async function fetchTweetById(tweetId) {
-  const providers = [
-    { name: 'twitter-scraper', fn: scraperProvider.fetchTweetById },
-    { name: 'rettiwt', fn: rettiwtProvider.fetchTweetById },
-  ];
-  const errors = [];
-  for (const p of providers) {
-    try {
-      const res = await p.fn(tweetId);
-      if (res.ok) return res;
-      errors.push(`${p.name}: ${res.error}`);
-    } catch (e) {
-      errors.push(`${p.name}: ${e.message || e}`);
+function createTwitterClient(options = {}) {
+  const scraperProvider = createScraperProvider({ cookie: options.cookie });
+  const rettiwtProvider = createRettiwtProvider({ rettiwtApiKey: options.rettiwtApiKey });
+
+  async function fetchTweetById(tweetId) {
+    const providers = [
+      { name: 'twitter-scraper', fn: scraperProvider.fetchTweetById },
+      { name: 'rettiwt', fn: rettiwtProvider.fetchTweetById },
+    ];
+    const errors = [];
+    for (const p of providers) {
+      try {
+        const res = await p.fn(tweetId);
+        if (res.ok) return res;
+        errors.push(`${p.name}: ${res.error}`);
+      } catch (e) {
+        errors.push(`${p.name}: ${e.message || e}`);
+      }
     }
+    return { ok: false, error: errors.join(' | '), provider: 'none' };
   }
-  return { ok: false, error: errors.join(' | '), provider: 'none' };
+
+  return {
+    fetchTweetById,
+    scraperProvider,
+    rettiwtProvider,
+  };
 }
 
+const _default = createTwitterClient();
+
 module.exports = {
-  fetchTweetById,
-  scraperProvider,
-  rettiwtProvider,
+  createTwitterClient,
+  fetchTweetById: (...args) => _default.fetchTweetById(...args),
+  scraperProvider: _default.scraperProvider,
+  rettiwtProvider: _default.rettiwtProvider,
 };

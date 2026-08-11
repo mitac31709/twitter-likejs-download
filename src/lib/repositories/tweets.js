@@ -2,71 +2,81 @@
 
 const { getDb } = require('../db');
 
-function saveTweetRecord(record) {
-  const db = getDb();
-  const now = new Date().toISOString();
-  const hasMedia = Array.isArray(record.media) && record.media.length > 0 ? 1 : 0;
-  db.prepare(
-    `INSERT INTO tweets (tweet_id, author_username, author_name, text, created_at, fetched_at, has_media, details_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(tweet_id) DO UPDATE SET
-       author_username = excluded.author_username,
-       author_name = excluded.author_name,
-       text = excluded.text,
-       created_at = excluded.created_at,
-       fetched_at = excluded.fetched_at,
-       has_media = excluded.has_media,
-       details_json = excluded.details_json`
-  ).run(
-    String(record.id),
-    record.author?.username || null,
-    record.author?.name || record.author?.username || null,
-    record.description || record.text || record.full_text || null,
-    record.createdAt || null,
-    now,
-    hasMedia,
-    JSON.stringify(record)
-  );
-
-  db.prepare('DELETE FROM media_items WHERE tweet_id = ?').run(String(record.id));
-  const insertMedia = db.prepare(
-    `INSERT INTO media_items (tweet_id, position, media_type, remote_url, local_filename, download_status)
-     VALUES (?, ?, ?, ?, ?, ?)`
-  );
-  if (Array.isArray(record.media)) {
-    record.media.forEach((m, i) => {
-      const url = m.image || (m.videos && m.videos[0]?.url) || m.expandedUrl || null;
-      insertMedia.run(String(record.id), i, m.type || 'unknown', url, null, 'pending');
-    });
+function createTweetsRepo(dbFactory = getDb) {
+  function db() {
+    return typeof dbFactory === 'function' ? dbFactory() : dbFactory;
   }
-}
 
-function getTweetRecord(tweetId) {
-  const db = getDb();
-  const row = db.prepare('SELECT details_json FROM tweets WHERE tweet_id = ?').get(String(tweetId));
-  if (!row?.details_json) return null;
-  try {
-    return JSON.parse(row.details_json);
-  } catch {
-    return null;
+  function saveTweetRecord(record) {
+    const conn = db();
+    const now = new Date().toISOString();
+    const hasMedia = Array.isArray(record.media) && record.media.length > 0 ? 1 : 0;
+    conn
+      .prepare(
+        `INSERT INTO tweets (tweet_id, author_username, author_name, text, created_at, fetched_at, has_media, details_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(tweet_id) DO UPDATE SET
+           author_username = excluded.author_username,
+           author_name = excluded.author_name,
+           text = excluded.text,
+           created_at = excluded.created_at,
+           fetched_at = excluded.fetched_at,
+           has_media = excluded.has_media,
+           details_json = excluded.details_json`
+      )
+      .run(
+        String(record.id),
+        record.author?.username || null,
+        record.author?.name || record.author?.username || null,
+        record.description || record.text || record.full_text || null,
+        record.createdAt || null,
+        now,
+        hasMedia,
+        JSON.stringify(record)
+      );
+
+    conn.prepare('DELETE FROM media_items WHERE tweet_id = ?').run(String(record.id));
+    const insertMedia = conn.prepare(
+      `INSERT INTO media_items (tweet_id, position, media_type, remote_url, local_filename, download_status)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    );
+    if (Array.isArray(record.media)) {
+      record.media.forEach((m, i) => {
+        const url = m.image || (m.videos && m.videos[0]?.url) || m.expandedUrl || null;
+        insertMedia.run(String(record.id), i, m.type || 'unknown', url, null, 'pending');
+      });
+    }
   }
-}
 
-function hasTweetRecord(tweetId) {
-  const db = getDb();
-  return !!db.prepare('SELECT 1 FROM tweets WHERE tweet_id = ?').get(String(tweetId));
-}
+  function getTweetRecord(tweetId) {
+    const row = db().prepare('SELECT details_json FROM tweets WHERE tweet_id = ?').get(String(tweetId));
+    if (!row?.details_json) return null;
+    try {
+      return JSON.parse(row.details_json);
+    } catch {
+      return null;
+    }
+  }
 
-function getMediaItems(tweetId) {
-  const db = getDb();
-  return db
-    .prepare('SELECT * FROM media_items WHERE tweet_id = ? ORDER BY position ASC')
-    .all(String(tweetId));
+  function hasTweetRecord(tweetId) {
+    return !!db().prepare('SELECT 1 FROM tweets WHERE tweet_id = ?').get(String(tweetId));
+  }
+
+  function getMediaItems(tweetId) {
+    return db()
+      .prepare('SELECT * FROM media_items WHERE tweet_id = ? ORDER BY position ASC')
+      .all(String(tweetId));
+  }
+
+  return {
+    saveTweetRecord,
+    getTweetRecord,
+    hasTweetRecord,
+    getMediaItems,
+  };
 }
 
 module.exports = {
-  saveTweetRecord,
-  getTweetRecord,
-  hasTweetRecord,
-  getMediaItems,
+  ...createTweetsRepo(),
+  createTweetsRepo,
 };

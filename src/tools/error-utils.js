@@ -1,8 +1,8 @@
-const { ErrorManager, ERROR_TYPES } = require('../lib/error-manager');
+'use strict';
 
-const errorManager = new ErrorManager();
+const { createAppContext } = require('../lib/app-context');
+const { ERROR_TYPES } = require('../lib/error-types');
 
-// コマンドライン引数の処理
 const args = process.argv.slice(2);
 const command = args[0];
 
@@ -23,25 +23,26 @@ function printUsage() {
   help                    - このヘルプを表示
 
 エラータイプ:
-  ${Object.entries(ERROR_TYPES).map(([key, value]) => `  ${value} - ${key}`).join('\n  ')}
+  ${Object.entries(ERROR_TYPES)
+    .map(([key, value]) => `  ${value} - ${key}`)
+    .join('\n  ')}
 `);
 }
 
-function listErrors() {
-  const errors = errorManager.getErrorList();
+function listErrors(state) {
+  const errors = state.getErrorList();
   if (errors.length === 0) {
     console.log('エラーはありません');
     return;
   }
-  
+
   console.log(`\n=== エラーリスト (${errors.length}件) ===`);
-  errors.forEach(error => {
+  errors.forEach((error) => {
     console.log(`\nツイートID: ${error.tweetId}`);
     console.log(`  タイプ: ${error.type}`);
     console.log(`  日時: ${error.timestamp}`);
     console.log(`  再試行回数: ${error.retry_count}`);
     if (error.details) {
-      // HTTPステータスコードの情報を優先表示
       if (error.details.statusCode) {
         console.log(`  HTTPステータス: ${error.details.statusCode}`);
       }
@@ -57,7 +58,6 @@ function listErrors() {
       if (error.details.message) {
         console.log(`  エラーメッセージ: ${error.details.message}`);
       }
-      // その他の詳細情報
       const otherDetails = { ...error.details };
       delete otherDetails.statusCode;
       delete otherDetails.isTimeout;
@@ -71,50 +71,33 @@ function listErrors() {
   });
 }
 
-function showSummary() {
-  errorManager.printSummary();
-}
-
-function clearError(tweetId) {
+function clearError(state, tweetId) {
   if (!tweetId) {
     console.error('ツイートIDを指定してください');
     return;
   }
-  
-  if (errorManager.hasError(tweetId)) {
-    errorManager.clearError(tweetId);
+
+  if (state.hasError(tweetId)) {
+    state.clearError(tweetId);
     console.log(`ツイート ${tweetId} のエラーをクリアしました`);
   } else {
     console.log(`ツイート ${tweetId} にはエラーがありません`);
   }
 }
 
-function clearAllErrors() {
-  errorManager.clearAllErrors();
+function clearAllErrors(state) {
+  state.clearAllErrors();
   console.log('全エラーをクリアしました');
 }
 
-function retryTweet(tweetId) {
+function retryTweet(state, tweetId) {
   if (!tweetId) {
     console.error('ツイートIDを指定してください');
     return;
   }
 
-  const statusRepo = require('../lib/repositories/tweet-status');
-  const mediaRepo = require('../lib/repositories/media');
-
-  const hadError = errorManager.hasError(tweetId);
-  const st = statusRepo.getStatus(tweetId);
-
-  if (hadError) {
-    errorManager.clearError(tweetId);
-  }
-  if (st === 'failed') {
-    statusRepo.removeStatus(tweetId);
-  }
-  mediaRepo.clearFailuresForTweet(tweetId);
-
-  if (hadError || st === 'failed') {
+  const result = state.prepareTweetForRetry(tweetId);
+  if (result.retryable) {
     console.log(
       `ツイート ${tweetId} を再試行可能にしました（error クリア / failed ステータス解除 / メディア失敗記録クリア）。`
     );
@@ -124,25 +107,24 @@ function retryTweet(tweetId) {
   }
 }
 
-function showErrorsByType(errorType) {
+function showErrorsByType(state, errorType) {
   if (!errorType) {
     console.error('エラータイプを指定してください');
     return;
   }
-  
-  const errors = errorManager.getErrorsByType(errorType);
+
+  const errors = state.getErrorsByType(errorType);
   if (errors.length === 0) {
     console.log(`エラータイプ "${errorType}" のエラーはありません`);
     return;
   }
-  
+
   console.log(`\n=== エラータイプ "${errorType}" のエラー (${errors.length}件) ===`);
-  errors.forEach(error => {
+  errors.forEach((error) => {
     console.log(`\nツイートID: ${error.tweetId}`);
     console.log(`  日時: ${error.timestamp}`);
     console.log(`  再試行回数: ${error.retry_count}`);
     if (error.details) {
-      // HTTPステータスコードの情報を優先表示
       if (error.details.statusCode) {
         console.log(`  HTTPステータス: ${error.details.statusCode}`);
       }
@@ -158,7 +140,6 @@ function showErrorsByType(errorType) {
       if (error.details.message) {
         console.log(`  エラーメッセージ: ${error.details.message}`);
       }
-      // その他の詳細情報
       const otherDetails = { ...error.details };
       delete otherDetails.statusCode;
       delete otherDetails.isTimeout;
@@ -172,27 +153,27 @@ function showErrorsByType(errorType) {
   });
 }
 
-// メイン処理
 async function main() {
+  const ctx = createAppContext({ warnLegacy: false });
   try {
     switch (command) {
       case 'list':
-        listErrors();
+        listErrors(ctx.state);
         break;
       case 'summary':
-        showSummary();
+        ctx.state.printErrorSummary();
         break;
       case 'clear':
-        clearError(args[1]);
+        clearError(ctx.state, args[1]);
         break;
       case 'clear-all':
-        clearAllErrors();
+        clearAllErrors(ctx.state);
         break;
       case 'retry':
-        retryTweet(args[1]);
+        retryTweet(ctx.state, args[1]);
         break;
       case 'type':
-        showErrorsByType(args[1]);
+        showErrorsByType(ctx.state, args[1]);
         break;
       case 'help':
       case '--help':
@@ -202,15 +183,16 @@ async function main() {
       default:
         console.error('不明なコマンドです');
         printUsage();
-        process.exit(1);
+        process.exitCode = 1;
     }
   } catch (error) {
     console.error(`エラーが発生しました: ${error.message}`);
-    process.exit(1);
+    process.exitCode = 1;
+  } finally {
+    ctx.close();
   }
 }
 
-// スクリプト実行
 if (require.main === module) {
   main();
-} 
+}

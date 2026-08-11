@@ -20,9 +20,11 @@ const path = require('path');
 const fs = require('fs-extra');
 const { chromium } = require('playwright');
 const paths = require('../lib/paths');
+const { resolveConfig, ensureEnvLoaded } = require('../lib/config');
 const { ensureLoggedIn } = require('../lib/playwright-auth');
 
-const PROFILE_DIR = paths.PLAYWRIGHT_PROFILE;
+ensureEnvLoaded();
+const PROFILE_DIR = resolveConfig().paths.playwrightProfile;
 const DEFAULT_OUTPUT = path.join(paths.ROOT, 'rettiwt-api-key.txt');
 
 /** rettiwt-api の AuthCookie.toString() と同じキー順・区切り */

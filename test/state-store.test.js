@@ -1,0 +1,80 @@
+'use strict';
+
+const { describe, it, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs-extra');
+const os = require('os');
+const path = require('path');
+const { openDatabase } = require('../src/lib/db');
+const { createStateStore } = require('../src/lib/state-store');
+const { ERROR_TYPES } = require('../src/lib/error-types');
+
+describe('state-store', () => {
+  let tmpDir;
+  let db;
+  let state;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tld-state-'));
+    const dbPath = path.join(tmpDir, 'test.db');
+    db = openDatabase(dbPath);
+    state = createStateStore(() => db);
+  });
+
+  afterEach(async () => {
+    if (db) db.close();
+    if (tmpDir) await fs.remove(tmpDir).catch(() => {});
+  });
+
+  it('tracks tweet status transitions', () => {
+    state.status.setStatus('1', 'successful');
+    state.status.setStatus('2', 'failed');
+    state.status.setStatus('3', 'no_media');
+    const counts = state.status.getStatusCounts();
+    assert.equal(counts.successful, 1);
+    assert.equal(counts.failed, 1);
+    assert.equal(counts.no_media, 1);
+    assert.equal(state.status.getStatus('2'), 'failed');
+  });
+
+  it('increments error retry_count on addError', () => {
+    state.addError('10', ERROR_TYPES.DOWNLOAD_FAILED, { message: 'first' });
+    assert.equal(state.getError('10').retry_count, 1);
+    state.addError('10', ERROR_TYPES.DOWNLOAD_FAILED, { message: 'second' });
+    assert.equal(state.getError('10').retry_count, 2);
+  });
+
+  it('prepareTweetForRetry clears error, failed status, and media failures atomically', () => {
+    state.status.setStatus('42', 'failed');
+    state.addError('42', ERROR_TYPES.MEDIA_404, { message: 'gone' });
+    state.media.recordFailure('42', 'a.jpg', '404');
+
+    const result = state.prepareTweetForRetry('42');
+    assert.equal(result.retryable, true);
+    assert.equal(state.hasError('42'), false);
+    assert.equal(state.status.getStatus('42'), null);
+    assert.equal(state.media.getFailure('42', 'a.jpg'), undefined);
+  });
+
+  it('inserts liked tweets and checkpoint', () => {
+    const added = state.liked.insertLikedTweets(['100', '200'], 'test');
+    assert.equal(added, 2);
+    assert.equal(state.liked.getLikedCount(), 2);
+    state.checkpoint.saveCheckpoint({ previousTopTweetId: '100', topTweetIds5: ['100', '200'] });
+    const cp = state.checkpoint.loadCheckpoint();
+    assert.equal(cp.previousTopTweetId, '100');
+    assert.deepEqual(cp.topTweetIds5, ['100', '200']);
+  });
+
+  it('saves and loads tweet records', () => {
+    state.tweets.saveTweetRecord({
+      id: '99',
+      author: { username: 'u', name: 'U' },
+      description: 'hello',
+      media: [{ type: 'photo', image: 'https://example.com/x.jpg' }],
+    });
+    const rec = state.tweets.getTweetRecord('99');
+    assert.equal(rec.id, '99');
+    assert.equal(rec.media.length, 1);
+  });
+});

@@ -5,10 +5,7 @@
  * 使い方: npm run twitter:spike -- <tweetId> [tweetId2 ...]
  */
 
-const { fetchTweetById } = require('../lib/twitter/client');
-const { scraperProvider } = require('../lib/twitter/client');
-const { rettiwtProvider } = require('../lib/twitter/client');
-const { readCookieFromEnv, readRettiwtApiKey, warnIfLegacyConfig } = require('../lib/config');
+const { createAppContext } = require('../lib/app-context');
 
 async function tryProvider(name, fn, tweetId) {
   const start = Date.now();
@@ -17,7 +14,9 @@ async function tryProvider(name, fn, tweetId) {
     const ms = Date.now() - start;
     if (res.ok) {
       const media = res.record?.media?.length ?? 0;
-      console.log(`  [OK] ${name} (${ms}ms) — media: ${media}, author: @${res.record?.author?.username || '?'}`);
+      console.log(
+        `  [OK] ${name} (${ms}ms) — media: ${media}, author: @${res.record?.author?.username || '?'}`
+      );
       return true;
     }
     console.log(`  [NG] ${name} (${ms}ms) — ${res.error}`);
@@ -29,7 +28,6 @@ async function tryProvider(name, fn, tweetId) {
 }
 
 async function main() {
-  warnIfLegacyConfig();
   const ids = process.argv.slice(2).filter(Boolean);
   if (!ids.length) {
     console.log('使い方: npm run twitter:spike -- <tweetId> [tweetId2 ...]');
@@ -37,16 +35,21 @@ async function main() {
     process.exit(1);
   }
 
-  console.log('Cookie:', readCookieFromEnv() ? '設定済み' : '未設定');
-  console.log('Rettiwt API key:', readRettiwtApiKey() ? '設定済み' : '未設定');
-  console.log('');
-
-  for (const id of ids) {
-    console.log(`=== Tweet ${id} ===`);
-    await tryProvider('twitter-scraper', scraperProvider.fetchTweetById, id);
-    await tryProvider('rettiwt', rettiwtProvider.fetchTweetById, id);
-    await tryProvider('adapter (fallback chain)', fetchTweetById, id);
+  const ctx = createAppContext();
+  try {
+    console.log('Cookie:', ctx.config.auth.cookie ? '設定済み' : '未設定');
+    console.log('Rettiwt API key:', ctx.config.auth.rettiwtApiKey ? '設定済み' : '未設定');
     console.log('');
+
+    for (const id of ids) {
+      console.log(`=== Tweet ${id} ===`);
+      await tryProvider('twitter-scraper', ctx.twitter.scraperProvider.fetchTweetById, id);
+      await tryProvider('rettiwt', ctx.twitter.rettiwtProvider.fetchTweetById, id);
+      await tryProvider('adapter (fallback chain)', ctx.twitter.fetchTweetById, id);
+      console.log('');
+    }
+  } finally {
+    ctx.close();
   }
 }
 

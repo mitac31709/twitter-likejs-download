@@ -4,8 +4,6 @@ const { Scraper } = require('@the-convocation/twitter-scraper');
 const { readCookieFromEnv } = require('../config');
 const { fromTwitterScraper } = require('./normalize');
 
-let _scraper = null;
-
 /** Cookie ヘッダー文字列 → scraper.setCookies 用の "name=value" 配列 */
 function cookieHeaderToPairs(cookieStr) {
   return String(cookieStr || '')
@@ -14,40 +12,54 @@ function cookieHeaderToPairs(cookieStr) {
     .filter((c) => c.includes('='));
 }
 
-async function getScraper() {
-  if (_scraper) return _scraper;
-  const cookieStr = readCookieFromEnv();
-  if (!cookieStr) {
-    throw new Error('TWITTER_COOKIE または TWITTER_COOKIE_FILE を .env に設定してください。');
-  }
-  const pairs = cookieHeaderToPairs(cookieStr);
-  if (!pairs.some((p) => p.startsWith('auth_token=')) || !pairs.some((p) => p.startsWith('ct0='))) {
-    throw new Error(
-      'Cookie に auth_token / ct0 がありません。npm run auth:cookie で再取得してください。'
-    );
+/**
+ * @param {{ cookie?: string|null }} [options]
+ */
+function createScraperProvider(options = {}) {
+  let _scraper = null;
+
+  async function getScraper() {
+    if (_scraper) return _scraper;
+    const cookieStr = options.cookie !== undefined ? options.cookie : readCookieFromEnv();
+    if (!cookieStr) {
+      throw new Error('TWITTER_COOKIE または TWITTER_COOKIE_FILE を .env に設定してください。');
+    }
+    const pairs = cookieHeaderToPairs(cookieStr);
+    if (!pairs.some((p) => p.startsWith('auth_token=')) || !pairs.some((p) => p.startsWith('ct0='))) {
+      throw new Error(
+        'Cookie に auth_token / ct0 がありません。npm run auth:cookie で再取得してください。'
+      );
+    }
+
+    const scraper = new Scraper();
+    await scraper.setCookies(pairs);
+    const ok = await scraper.isLoggedIn();
+    if (!ok) {
+      throw new Error('Cookie 認証に失敗しました。npm run auth:cookie で再取得してください。');
+    }
+    _scraper = scraper;
+    return scraper;
   }
 
-  const scraper = new Scraper();
-  // tough-cookie の Cookie インスタンスではなく文字列で渡す
-  // （パッケージ間で Cookie クラスが別実体だと setCookies が失敗する）
-  await scraper.setCookies(pairs);
-  const ok = await scraper.isLoggedIn();
-  if (!ok) {
-    throw new Error('Cookie 認証に失敗しました。npm run auth:cookie で再取得してください。');
+  async function fetchTweetById(tweetId) {
+    const scraper = await getScraper();
+    const tweet = await scraper.getTweet(String(tweetId));
+    if (!tweet) return { ok: false, error: 'Tweet not found', provider: 'twitter-scraper' };
+    return { ok: true, record: fromTwitterScraper(tweet), provider: 'twitter-scraper' };
   }
-  _scraper = scraper;
-  return scraper;
+
+  function reset() {
+    _scraper = null;
+  }
+
+  return { fetchTweetById, getScraper, cookieHeaderToPairs, reset };
 }
 
-async function fetchTweetById(tweetId) {
-  const scraper = await getScraper();
-  const tweet = await scraper.getTweet(String(tweetId));
-  if (!tweet) return { ok: false, error: 'Tweet not found', provider: 'twitter-scraper' };
-  return { ok: true, record: fromTwitterScraper(tweet), provider: 'twitter-scraper' };
-}
+const _default = createScraperProvider();
 
 module.exports = {
-  fetchTweetById,
-  getScraper,
+  createScraperProvider,
+  fetchTweetById: (...args) => _default.fetchTweetById(...args),
+  getScraper: (...args) => _default.getScraper(...args),
   cookieHeaderToPairs,
 };

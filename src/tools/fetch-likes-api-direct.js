@@ -1,5 +1,6 @@
 'use strict';
 
+const { createAppContext } = require('../lib/app-context');
 const paths = require('../lib/paths');
 
 /**
@@ -17,6 +18,7 @@ const paths = require('../lib/paths');
  */
 
 const fs = require('fs-extra');
+const { resolveConfig, ensureEnvLoaded } = require('../lib/config');
 const { renderStatusLines, markStatusDirty, resetStatusPanel } = require('../lib/status-panel');
 const {
   loadConfigForHandle,
@@ -34,12 +36,14 @@ const {
   CHECKPOINT_TOP_COUNT,
 } = require('../lib/likes-sync');
 
+ensureEnvLoaded();
+const _cfg = resolveConfig();
 const LIKES_QUERY_ID = 'dAwC0Opu_5uUEe0ydVz7xw';
-const LIKES_SPEC_PATH = paths.LIKES_API_SPEC;
+const LIKES_SPEC_PATH = _cfg.paths.likesApiSpec || paths.LIKES_API_SPEC;
 const DEFAULT_COUNT = 40;
 const MAX_COUNT = 100;
-const DEFAULT_DELAY_MS = 600;
-const MAX_API_PAGES = 2000;
+const DEFAULT_DELAY_MS = _cfg.likes.defaultRequestDelayMs;
+const MAX_API_PAGES = _cfg.likes.maxLikePages;
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36';
 const PUBLIC_BEARER = 'AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5q4C3YAAAAAAAAAAJz7R8G7N7f7M0sHdzMZfK4qfPw=';
@@ -513,6 +517,8 @@ async function collectNewTweetIdsViaDirectApi(boundarySequence, opts) {
 
 async function main() {
   const args = parseArgs(process.argv);
+  const ctx = createAppContext({ warnLegacy: false });
+  try {
   const { handle, raw } = await loadConfigForHandle();
   const checkpoint = await loadCheckpoint();
   const { top5: savedTop5, source: boundarySource, boundaryTweetId } = await resolveBoundarySequence(checkpoint);
@@ -682,6 +688,9 @@ async function main() {
     updatedAt: new Date().toISOString(),
   });
   console.log(`チェックポイントを更新しました（先頭 ID: ${topNow}、先頭列 ${Math.min(firstPage.tweetIds.length, CHECKPOINT_TOP_COUNT)} 件を保存）。`);
+  } finally {
+    ctx.close();
+  }
 }
 
 main().catch((err) => {
