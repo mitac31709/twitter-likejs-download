@@ -13,32 +13,11 @@ const errorsRepo = require('./repositories/tweet-errors');
 const mediaRepo = require('./repositories/media');
 const checkpointRepo = require('./repositories/checkpoint');
 const tweetsRepo = require('./repositories/tweets');
+const { parseLikeJsTweetIds } = require('./like-js');
 
 async function streamParseLikeJs(filePath, onId) {
   if (!(await fs.pathExists(filePath))) return 0;
-  const content = await fsp.readFile(filePath, 'utf8');
-  const match = content.match(/^window\.YTD\.like\.part0\s*=\s*(.+)/s);
-  if (!match) {
-    const re = /"tweetId"\s*:\s*"(\d{10,22})"/g;
-    let m;
-    let count = 0;
-    const ids = [];
-    while ((m = re.exec(content))) ids.push(m[1]);
-    if (ids.length) {
-      likedRepo.bulkInsertLikedTweetsFromExport(ids, 'export');
-      return ids.length;
-    }
-    return 0;
-  }
-  let jsonContent = match[1].trim();
-  if (jsonContent.endsWith(';')) jsonContent = jsonContent.slice(0, -1);
-  const data = JSON.parse(jsonContent);
-  const ids = [];
-  if (Array.isArray(data)) {
-    for (const item of data) {
-      if (item?.like?.tweetId) ids.push(String(item.like.tweetId));
-    }
-  }
+  const ids = await parseLikeJsTweetIds(filePath);
   if (ids.length) {
     likedRepo.bulkInsertLikedTweetsFromExport(ids, 'export');
   }

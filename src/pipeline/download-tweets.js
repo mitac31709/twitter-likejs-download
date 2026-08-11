@@ -12,6 +12,7 @@ const likedRepo = require('../lib/repositories/liked-tweets');
 const statusRepo = require('../lib/repositories/tweet-status');
 const tweetsRepo = require('../lib/repositories/tweets');
 const { insertLikedTweets } = require('../lib/likes-sync');
+const { syncLikedTweetsFromLikeJs } = require('../lib/like-js');
 
 let CONFIG = null;
 const errorManager = new ErrorManager();
@@ -184,6 +185,16 @@ async function main() {
   try {
     initConfig();
     await fs.ensureDir(CONFIG.outputDir);
+
+    // 手動で更新した Twitter エクスポート like.js から新規 ID を取り込む
+    const likeJsSync = await syncLikedTweetsFromLikeJs();
+    if (likeJsSync.missingFile) {
+      log('like.js がありません（スキップ）。Twitter エクスポートの like.js をプロジェクトルートに置いてください。');
+    } else {
+      log(
+        `like.js 同期: ファイル内 ${likeJsSync.parsed} 件 / liked_tweets へ新規追加 ${likeJsSync.added} 件`
+      );
+    }
 
     const fromPlaywright = await loadPlaywrightDiffTweetIds();
     if (fromPlaywright.length > 0) {

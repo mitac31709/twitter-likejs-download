@@ -26,10 +26,8 @@ X (Twitter) のいいね一覧を同期し、ツイートメタデータとメ�
 ## 典型的なワークフロー
 
 ```bash
-# いいね同期（主: Playwright）
-npm run likes:playwright
-
-# 整合チェック → ツイート取得 → メディア DL
+# 1. Twitter データアーカイブの like.js をプロジェクトルートに置く（手動更新）
+# 2. 整合チェック → like.js 同期 → ツイート取得 → メディア DL
 npm run all
 
 # 処理状況
@@ -37,16 +35,20 @@ npm run status
 npm run errors
 ```
 
+`npm run download`（および `npm run all`）開始時に `like.js` を読み、未登録の tweetId だけを `liked_tweets` に追加します。
+
 ## データ保存
 
 - **SQLite** (`data/tweets.db`): いいね ID、処理状態、エラー、ツイート JSON（正規化）
 - **downloads/**: メディアファイルと `tweet-data.json`（互換用）
+- **like.js**: Twitter エクスポート由来（git 管理外）。手動で置き換えて更新する
 
 ## いいね同期
 
 | 方式 | コマンド | 備考 |
 |------|---------|------|
-| Playwright（推奨） | `npm run likes:playwright` | 最も安定 |
+| like.js（手動・主） | エクスポートの `like.js` を配置後 `npm run all` | 推奨ワークフロー |
+| Playwright | `npm run likes:playwright` | 補助（差分取得） |
 | GraphQL 直接 | `npm run likes:api-direct` | 補助 |
 | Rettiwt | `npm run likes:rettiwt` | 補助（Node 22 推奨） |
 
