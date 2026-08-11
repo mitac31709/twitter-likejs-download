@@ -32,16 +32,29 @@ function fromTwitterScraper(tweet) {
   }
   if (tweet.videos?.length) {
     for (const v of tweet.videos) {
+      const url = v.url || v;
+      const urlStr = typeof url === 'string' ? url : '';
+      // twitter-scraper は animated_gif も videos に入れる（tweet_video/ が GIF）
+      const isGif = urlStr.includes('/tweet_video/');
       media.push({
-        type: 'video',
-        videos: [{ url: v.url || v, content_type: 'video/mp4' }],
-        cover: v.preview || v.thumbnail,
+        type: isGif ? 'animated_gif' : 'video',
+        videos: [{ url, content_type: 'video/mp4' }],
+        cover: v.preview && v.preview !== url ? v.preview : v.thumbnail,
       });
     }
   }
   if (tweet.animated?.length) {
     for (const g of tweet.animated) {
-      media.push({ type: 'animated_gif', image: g.url || g });
+      const videoUrl = g.url || null;
+      const cover =
+        g.preview && g.preview !== videoUrl
+          ? g.preview
+          : g.thumbnail || undefined;
+      media.push({
+        type: 'animated_gif',
+        videos: videoUrl ? [{ url: videoUrl, content_type: 'video/mp4' }] : [],
+        cover,
+      });
     }
   }
   return {

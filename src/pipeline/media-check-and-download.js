@@ -261,7 +261,10 @@ async function processTweetDir(tweetId, failedMedia) {
         recordMediaDownloadSuccess(filename);
         skipCount++;
       }
-    } else if (media.type === 'video' && Array.isArray(media.videos)) {
+    } else if (
+      (media.type === 'video' || media.type === 'animated_gif') &&
+      Array.isArray(media.videos)
+    ) {
       const bestVideo = pickBestVideoEntry(media.videos);
       if (bestVideo && bestVideo.url) {
         const url = bestVideo.url;
@@ -303,7 +306,7 @@ async function processTweetDir(tweetId, failedMedia) {
                 const errorDetails = {
                   url: url,
                   message: e.message,
-                  mediaType: 'video',
+                  mediaType: media.type,
                   filename: filename,
                   filePath: filePath,
                   bitrate: bestVideo.bitrate,
