@@ -1,7 +1,7 @@
 {
   "0": "fetch-likes-api-direct.js",
   "1": "config.js",
-  "2": "download-tweets.js",
+  "2": "media-check-and-download.js",
   "3": "media-download.js",
   "4": "scripts",
   "5": "Redownload Images with Originals",

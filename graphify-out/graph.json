@@ -1233,8 +1233,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_config_getpipelineconfig",
-      "community": 16,
-      "community_name": "redownload-status-only.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "getpipelineconfig()"
     },
     {
@@ -1335,8 +1335,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_db_opendatabase",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 8,
+      "community_name": "app-context.js",
       "norm_label": "opendatabase()"
     },
     {
@@ -1625,6 +1625,18 @@
       "norm_label": ".preparetweetforretry()"
     },
     {
+      "label": ".prepareAllFailedForRetry()",
+      "file_type": "code",
+      "source_file": "src/lib/error-manager.js",
+      "source_location": "L73",
+      "_callable": true,
+      "_origin": "ast",
+      "id": "src_lib_error_manager_errormanager_prepareallfailedforretry",
+      "community": 7,
+      "community_name": "state-store.js",
+      "norm_label": ".prepareallfailedforretry()"
+    },
+    {
       "label": "error-types.js",
       "file_type": "code",
       "source_file": "src/lib/error-types.js",
@@ -1632,7 +1644,7 @@
       "_origin": "ast",
       "id": "src_lib_error_types",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "error-types.js"
     },
     {
@@ -1643,7 +1655,7 @@
       "_origin": "ast",
       "id": "src_lib_error_types_error_types",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "error_types"
     },
     {
@@ -1655,7 +1667,7 @@
       "_origin": "ast",
       "id": "src_lib_error_types_determineerrortype",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "determineerrortype()"
     },
     {
@@ -1667,7 +1679,7 @@
       "_origin": "ast",
       "id": "src_lib_error_types_formaterrorlistitem",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "formaterrorlistitem()"
     },
     {
@@ -1848,8 +1860,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_likes_sync_loadrettiwtapikeyfromconfig",
-      "community": 0,
-      "community_name": "fetch-likes-api-direct.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "loadrettiwtapikeyfromconfig()"
     },
     {
@@ -1884,8 +1896,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_likes_sync_gettoplikedtweetids",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 0,
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "gettoplikedtweetids()"
     },
     {
@@ -2602,8 +2614,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_playwright_auth",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "playwright-auth.js"
     },
     {
@@ -2613,8 +2625,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_playwright_auth_resolveconfig_ensureenvloaded",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "{ resolveconfig, ensureenvloaded }"
     },
     {
@@ -2625,8 +2637,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_playwright_auth_playwrighttiming",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "playwrighttiming()"
     },
     {
@@ -2637,8 +2649,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_playwright_auth_waitforloginorhome",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "waitforloginorhome()"
     },
     {
@@ -2649,8 +2661,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_playwright_auth_ensureloggedin",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "ensureloggedin()"
     },
     {
@@ -2661,8 +2673,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_playwright_auth_login_wait_ms",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "login_wait_ms()"
     },
     {
@@ -2673,8 +2685,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_playwright_auth_nav_timeout_ms",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "nav_timeout_ms()"
     },
     {
@@ -2684,8 +2696,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_checkpoint",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 0,
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "checkpoint.js"
     },
     {
@@ -2695,8 +2707,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_checkpoint_getdb",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 0,
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{ getdb }"
     },
     {
@@ -2718,8 +2730,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 0,
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "liked-tweets.js"
     },
     {
@@ -2729,8 +2741,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets_getdb",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 0,
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "{ getdb }"
     },
     {
@@ -2741,8 +2753,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets_createlikedtweetsrepo",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 0,
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "createlikedtweetsrepo()"
     },
     {
@@ -3033,8 +3045,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_twitter_client",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "client.js"
     },
     {
@@ -3044,8 +3056,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_twitter_client_createscraperprovider",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "{ createscraperprovider }"
     },
     {
@@ -3055,8 +3067,8 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "src_lib_twitter_client_createrettiwtprovider",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "{ createrettiwtprovider }"
     },
     {
@@ -3078,8 +3090,8 @@
       "source_location": "L38",
       "_origin": "ast",
       "id": "src_lib_twitter_client_default",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "_default"
     },
     {
@@ -3089,8 +3101,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_twitter_normalize",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "normalize.js"
     },
     {
@@ -3101,8 +3113,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_twitter_normalize_fromtwitterdownloader",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "fromtwitterdownloader()"
     },
     {
@@ -3113,8 +3125,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_twitter_normalize_fromtwitterscraper",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "fromtwitterscraper()"
     },
     {
@@ -3125,8 +3137,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_twitter_normalize_fromrettiwt",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "fromrettiwt()"
     },
     {
@@ -3148,8 +3160,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_twitter_rettiwt_provider",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "rettiwt-provider.js"
     },
     {
@@ -3159,8 +3171,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_twitter_rettiwt_provider_readrettiwtapikey",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "{ readrettiwtapikey }"
     },
     {
@@ -3170,8 +3182,8 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "src_lib_twitter_rettiwt_provider_fromrettiwt",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "{ fromrettiwt }"
     },
     {
@@ -3182,8 +3194,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_twitter_rettiwt_provider_createrettiwtprovider",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "createrettiwtprovider()"
     },
     {
@@ -3193,8 +3205,8 @@
       "source_location": "L46",
       "_origin": "ast",
       "id": "src_lib_twitter_rettiwt_provider_default",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "_default"
     },
     {
@@ -3204,8 +3216,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_twitter_scraper_provider",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "scraper-provider.js"
     },
     {
@@ -3215,8 +3227,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_twitter_scraper_provider_scraper",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "{ scraper }"
     },
     {
@@ -3226,8 +3238,8 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "src_lib_twitter_scraper_provider_readcookiefromenv",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "{ readcookiefromenv }"
     },
     {
@@ -3237,8 +3249,8 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "src_lib_twitter_scraper_provider_fromtwitterscraper",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "{ fromtwitterscraper }"
     },
     {
@@ -3249,8 +3261,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_twitter_scraper_provider_cookieheadertopairs",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "cookieheadertopairs()"
     },
     {
@@ -3261,8 +3273,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_twitter_scraper_provider_createscraperprovider",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "createscraperprovider()"
     },
     {
@@ -3272,8 +3284,8 @@
       "source_location": "L58",
       "_origin": "ast",
       "id": "src_lib_twitter_scraper_provider_default",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "_default"
     },
     {
@@ -3508,8 +3520,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_pipeline_download_tweets",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "download-tweets.js"
     },
     {
@@ -3519,8 +3531,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_fs",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "fs"
     },
     {
@@ -3530,8 +3542,8 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_path",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "path"
     },
     {
@@ -3541,8 +3553,8 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_createappcontext",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "{ createappcontext }"
     },
     {
@@ -3552,8 +3564,8 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_error_types_determineerrortype",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "{ error_types, determineerrortype }"
     },
     {
@@ -3563,8 +3575,8 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_totweetdatajson",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "{ totweetdatajson }"
     },
     {
@@ -3574,8 +3586,8 @@
       "source_location": "L8",
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_synclikedtweetsfromlikejs",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "{ synclikedtweetsfromlikejs }"
     },
     {
@@ -3586,8 +3598,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_loadplaywrightdifftweetids",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "loadplaywrightdifftweetids()"
     },
     {
@@ -3598,8 +3610,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_formaterroroutput",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "formaterroroutput()"
     },
     {
@@ -3610,8 +3622,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_getpendingtweetids",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "getpendingtweetids()"
     },
     {
@@ -3622,8 +3634,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_downloadtweet",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "downloadtweet()"
     },
     {
@@ -3634,8 +3646,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_pipeline_download_tweets_main",
-      "community": 2,
-      "community_name": "download-tweets.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "main()"
     },
     {
@@ -3646,7 +3658,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "media-check-and-download.js"
     },
     {
@@ -3657,7 +3669,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_fs",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "fs"
     },
     {
@@ -3668,7 +3680,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_path",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "path"
     },
     {
@@ -3679,7 +3691,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_createappcontext",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "{ createappcontext }"
     },
     {
@@ -3690,7 +3702,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_error_types_determineerrortype",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "{ error_types, determineerrortype }"
     },
     {
@@ -3702,7 +3714,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_sleep",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "sleep()"
     },
     {
@@ -3714,7 +3726,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_mediafailurekey",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "mediafailurekey()"
     },
     {
@@ -3726,7 +3738,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_loadfailedmedia",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "loadfailedmedia()"
     },
     {
@@ -3738,7 +3750,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_getrecordedmediaskipreason",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "getrecordedmediaskipreason()"
     },
     {
@@ -3750,7 +3762,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_gettweetids",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "gettweetids()"
     },
     {
@@ -3762,7 +3774,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_processbatch",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "processbatch()"
     },
     {
@@ -3774,7 +3786,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_processtweetdir",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "processtweetdir()"
     },
     {
@@ -3786,7 +3798,7 @@
       "_origin": "ast",
       "id": "src_pipeline_media_check_and_download_main",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "main()"
     },
     {
@@ -4444,7 +4456,7 @@
       "_origin": "ast",
       "id": "src_tools_error_utils",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "error-utils.js"
     },
     {
@@ -4455,7 +4467,7 @@
       "_origin": "ast",
       "id": "src_tools_error_utils_createappcontext",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "{ createappcontext }"
     },
     {
@@ -4466,7 +4478,7 @@
       "_origin": "ast",
       "id": "src_tools_error_utils_error_types",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "{ error_types }"
     },
     {
@@ -4477,7 +4489,7 @@
       "_origin": "ast",
       "id": "src_tools_error_utils_args",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "args"
     },
     {
@@ -4489,79 +4501,91 @@
       "_origin": "ast",
       "id": "src_tools_error_utils_printusage",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "printusage()"
     },
     {
       "label": "listErrors()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L32",
+      "source_location": "L33",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_listerrors",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "listerrors()"
     },
     {
       "label": "clearError()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L74",
+      "source_location": "L75",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_clearerror",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "clearerror()"
     },
     {
       "label": "clearAllErrors()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L88",
+      "source_location": "L89",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_clearallerrors",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "clearallerrors()"
     },
     {
       "label": "retryTweet()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L93",
+      "source_location": "L95",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_retrytweet",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "retrytweet()"
+    },
+    {
+      "label": "retryAllFailed()",
+      "file_type": "code",
+      "source_file": "src/tools/error-utils.js",
+      "source_location": "L112",
+      "_callable": true,
+      "_origin": "ast",
+      "id": "src_tools_error_utils_retryallfailed",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
+      "norm_label": "retryallfailed()"
     },
     {
       "label": "showErrorsByType()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L110",
+      "source_location": "L125",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_showerrorsbytype",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "showerrorsbytype()"
     },
     {
       "label": "main()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L156",
+      "source_location": "L171",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_main",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "main()"
     },
     {
@@ -4776,8 +4800,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "export-rettiwt-key-from-playwright.js"
     },
     {
@@ -4787,8 +4811,8 @@
       "source_location": "L19",
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright_path",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "path"
     },
     {
@@ -4798,8 +4822,8 @@
       "source_location": "L20",
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright_fs",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "fs"
     },
     {
@@ -4809,8 +4833,8 @@
       "source_location": "L21",
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright_chromium",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "{ chromium }"
     },
     {
@@ -4820,8 +4844,8 @@
       "source_location": "L22",
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright_paths",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "paths"
     },
     {
@@ -4831,8 +4855,8 @@
       "source_location": "L23",
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright_resolveconfig_ensureenvloaded",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "{ resolveconfig, ensureenvloaded }"
     },
     {
@@ -4842,8 +4866,8 @@
       "source_location": "L24",
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright_ensureloggedin",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "{ ensureloggedin }"
     },
     {
@@ -4853,8 +4877,8 @@
       "source_location": "L28",
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright_default_output",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "default_output"
     },
     {
@@ -4864,8 +4888,8 @@
       "source_location": "L31",
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright_rettiwt_cookie_keys",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "rettiwt_cookie_keys"
     },
     {
@@ -4876,8 +4900,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright_parseargs",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "parseargs()"
     },
     {
@@ -4888,8 +4912,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright_cookiestorettiwtapikey",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "cookiestorettiwtapikey()"
     },
     {
@@ -4900,8 +4924,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_export_rettiwt_key_from_playwright_main",
-      "community": 13,
-      "community_name": "export-cookie-from-playwright.js",
+      "community": 1,
+      "community_name": "config.js",
       "norm_label": "main()"
     },
     {
@@ -5447,21 +5471,10 @@
       "norm_label": "path"
     },
     {
-      "label": "ROOT",
-      "file_type": "code",
-      "source_file": "test/config.test.js",
-      "source_location": "L9",
-      "_origin": "ast",
-      "id": "test_config_test_root",
-      "community": 17,
-      "community_name": "config.test.js",
-      "norm_label": "root"
-    },
-    {
       "label": "withTempEnv()",
       "file_type": "code",
       "source_file": "test/config.test.js",
-      "source_location": "L11",
+      "source_location": "L9",
       "_callable": true,
       "_origin": "ast",
       "id": "test_config_test_withtempenv",
@@ -5576,7 +5589,7 @@
       "_origin": "ast",
       "id": "test_state_store_test",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "state-store.test.js"
     },
     {
@@ -5587,7 +5600,7 @@
       "_origin": "ast",
       "id": "test_state_store_test_describe_it_beforeeach_aftereach",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "{ describe, it, beforeeach, aftereach }"
     },
     {
@@ -5598,7 +5611,7 @@
       "_origin": "ast",
       "id": "test_state_store_test_assert",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "assert"
     },
     {
@@ -5609,7 +5622,7 @@
       "_origin": "ast",
       "id": "test_state_store_test_fs",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "fs"
     },
     {
@@ -5620,7 +5633,7 @@
       "_origin": "ast",
       "id": "test_state_store_test_os",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "os"
     },
     {
@@ -5631,7 +5644,7 @@
       "_origin": "ast",
       "id": "test_state_store_test_path",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "path"
     },
     {
@@ -5642,7 +5655,7 @@
       "_origin": "ast",
       "id": "test_state_store_test_opendatabase",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "{ opendatabase }"
     },
     {
@@ -5653,7 +5666,7 @@
       "_origin": "ast",
       "id": "test_state_store_test_createstatestore",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "{ createstatestore }"
     },
     {
@@ -5664,7 +5677,7 @@
       "_origin": "ast",
       "id": "test_state_store_test_error_types",
       "community": 2,
-      "community_name": "download-tweets.js",
+      "community_name": "media-check-and-download.js",
       "norm_label": "{ error_types }"
     },
     {
@@ -8061,7 +8074,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L157",
+      "source_location": "L172",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -10155,6 +10168,17 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "src/lib/error-manager.js",
+      "source_location": "L73",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_error_manager_errormanager",
+      "target": "src_lib_error_manager_errormanager_prepareallfailedforretry",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/error-manager.js",
       "source_location": "L69",
       "weight": 1.0,
       "_origin": "ast",
@@ -10248,7 +10272,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L99",
+      "source_location": "L132",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -10296,7 +10320,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L105",
+      "source_location": "L138",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -10308,7 +10332,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L106",
+      "source_location": "L139",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -10332,7 +10356,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L107",
+      "source_location": "L140",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -10356,11 +10380,23 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L110",
+      "source_location": "L143",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
       "target": "src_lib_error_manager_errormanager_preparetweetforretry"
+    },
+    {
+      "relation": "indirect_call",
+      "context": "collection",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "src/lib/state-store.js",
+      "source_location": "L144",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_state_store_createstatestore",
+      "target": "src_lib_error_manager_errormanager_prepareallfailedforretry"
     },
     {
       "relation": "indirect_call",
@@ -10559,7 +10595,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L112",
+      "source_location": "L146",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -13806,7 +13842,7 @@
       "relation": "indirect_call",
       "confidence": "INFERRED",
       "source_file": "src/lib/state-store.js",
-      "source_location": "L117",
+      "source_location": "L151",
       "weight": 1.0,
       "_origin": "ast",
       "context": "collection",
@@ -15940,7 +15976,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L88",
+      "source_location": "L89",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -15951,7 +15987,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L74",
+      "source_location": "L75",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -15984,7 +16020,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L32",
+      "source_location": "L33",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -15995,7 +16031,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L156",
+      "source_location": "L171",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -16017,7 +16053,18 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L93",
+      "source_location": "L112",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_tools_error_utils",
+      "target": "src_tools_error_utils_retryallfailed",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "src/tools/error-utils.js",
+      "source_location": "L95",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -16028,7 +16075,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L110",
+      "source_location": "L125",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -16040,7 +16087,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L181",
+      "source_location": "L199",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -16052,7 +16099,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L161",
+      "source_location": "L176",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -16064,7 +16111,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L167",
+      "source_location": "L182",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -16076,7 +16123,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L170",
+      "source_location": "L185",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -16088,7 +16135,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L173",
+      "source_location": "L188",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -16100,7 +16147,19 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L176",
+      "source_location": "L191",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_tools_error_utils_main",
+      "target": "src_tools_error_utils_retryallfailed",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "src/tools/error-utils.js",
+      "source_location": "L194",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -17339,17 +17398,6 @@
       "weight": 1.0,
       "_origin": "ast",
       "source": "test_config_test",
-      "target": "test_config_test_root",
-      "confidence_score": 1.0
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "test/config.test.js",
-      "source_location": "L11",
-      "weight": 1.0,
-      "_origin": "ast",
-      "source": "test_config_test",
       "target": "test_config_test_withtempenv",
       "confidence_score": 1.0
     },
@@ -18543,5 +18591,5 @@
     }
   ],
   "hyperedges": [],
-  "built_at_commit": "143c8b956dfc30a8c9c67da5abbcbe600e3a95d0"
+  "built_at_commit": "cbf4f107b80238804432153bb6aaa71c9ba6a3c5"
 }
