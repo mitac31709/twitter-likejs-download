@@ -467,11 +467,12 @@ async function main() {
       console.log('\n=== エラー対処法 ===');
       console.log('エラーが発生したツイートの再試行:');
       console.log('  npm run errors -- retry <tweetId>');
+      console.log('  npm run errors -- retry-all');
       console.log('エラーリストの確認:');
       console.log('  npm run errors -- list');
       console.log('エラータイプ別の確認:');
       console.log('  npm run errors -- type <errorType>');
-      console.log('全エラーのクリア:');
+      console.log('全エラー詳細のクリア（failed ステータスは残る）:');
       console.log('  npm run errors -- clear-all');
     }
 

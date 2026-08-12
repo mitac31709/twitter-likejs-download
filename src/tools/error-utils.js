@@ -17,8 +17,9 @@ function printUsage() {
   list                    - エラーリストを表示
   summary                 - エラー統計を表示
   clear <tweetId>         - 特定のツイートのエラーをクリア
-  clear-all               - 全エラーをクリア
-  retry <tweetId>         - 特定のツイートのエラーをクリアして再試行可能にする
+  clear-all               - 全エラー詳細のみクリア（failed ステータスは残る）
+  retry <tweetId>         - 特定のツイートを再試行可能にする（error / failed / メディア失敗をクリア）
+  retry-all               - 全 failed（とエラー付き）を再試行可能にする
   type <errorType>        - 特定のエラータイプのツイートを表示
   help                    - このヘルプを表示
 
@@ -87,7 +88,8 @@ function clearError(state, tweetId) {
 
 function clearAllErrors(state) {
   state.clearAllErrors();
-  console.log('全エラーをクリアしました');
+  console.log('全エラーをクリアしました（tweet_status の failed は残ります）');
+  console.log('failed も含めて再試行したい場合: npm run errors -- retry-all');
 }
 
 function retryTweet(state, tweetId) {
@@ -105,6 +107,19 @@ function retryTweet(state, tweetId) {
   } else {
     console.log(`ツイート ${tweetId} には再試行対象の error/failed がありません`);
   }
+}
+
+function retryAllFailed(state) {
+  const result = state.prepareAllFailedForRetry();
+  if (!result.retryable) {
+    console.log('再試行対象の failed / error はありません');
+    return;
+  }
+  console.log('全 failed / error を再試行可能にしました:');
+  console.log(`  failed ステータス解除: ${result.failedCleared} 件`);
+  console.log(`  エラー詳細クリア: ${result.errorsCleared} 件`);
+  console.log(`  メディア失敗記録クリア: ${result.mediaFailuresCleared} 件`);
+  console.log('次に npm run download（必要なら npm run media）を実行してください。');
 }
 
 function showErrorsByType(state, errorType) {
@@ -171,6 +186,9 @@ async function main() {
         break;
       case 'retry':
         retryTweet(ctx.state, args[1]);
+        break;
+      case 'retry-all':
+        retryAllFailed(ctx.state);
         break;
       case 'type':
         showErrorsByType(ctx.state, args[1]);

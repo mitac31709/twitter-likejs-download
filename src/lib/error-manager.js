@@ -69,6 +69,10 @@ class ErrorManager {
   prepareTweetForRetry(tweetId) {
     return this._store.prepareTweetForRetry(tweetId);
   }
+
+  prepareAllFailedForRetry() {
+    return this._store.prepareAllFailedForRetry();
+  }
 }
 
 module.exports = {

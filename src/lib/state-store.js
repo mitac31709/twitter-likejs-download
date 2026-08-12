@@ -67,6 +67,39 @@ function createStateStore(dbOrFactory) {
     return { hadError, previousStatus: st, retryable: hadError || st === 'failed' };
   }
 
+  /**
+   * Bulk equivalent of prepareTweetForRetry for every failed / errored tweet.
+   * Does not touch successful / no_media statuses.
+   */
+  function prepareAllFailedForRetry() {
+    const conn = dbFactory();
+    return conn.transaction(() => {
+      const mediaResult = conn
+        .prepare(
+          `DELETE FROM media_download_failures
+           WHERE tweet_id IN (
+             SELECT tweet_id FROM tweet_status WHERE status = 'failed'
+             UNION
+             SELECT tweet_id FROM tweet_errors
+           )`
+        )
+        .run();
+
+      // Errors alone also make a tweet retryable (same as prepareTweetForRetry).
+      const errorResult = conn.prepare(`DELETE FROM tweet_errors`).run();
+      const statusResult = conn.prepare(`DELETE FROM tweet_status WHERE status = 'failed'`).run();
+
+      const failedCleared = statusResult.changes || 0;
+      const errorsCleared = errorResult.changes || 0;
+      return {
+        failedCleared,
+        errorsCleared,
+        mediaFailuresCleared: mediaResult.changes || 0,
+        retryable: failedCleared > 0 || errorsCleared > 0,
+      };
+    })();
+  }
+
   function printErrorSummary() {
     const stats = errors.getStatistics();
     console.log('\n=== エラー統計 ===');
@@ -108,6 +141,7 @@ function createStateStore(dbOrFactory) {
     getErrorStatistics: () => errors.getStatistics(),
     printErrorSummary,
     prepareTweetForRetry,
+    prepareAllFailedForRetry,
     ERROR_TYPES,
     determineErrorType,
   };

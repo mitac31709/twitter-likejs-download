@@ -56,6 +56,33 @@ describe('state-store', () => {
     assert.equal(state.media.getFailure('42', 'a.jpg'), undefined);
   });
 
+  it('prepareAllFailedForRetry clears all failed/error tweets but keeps successful', () => {
+    state.status.setStatus('1', 'successful');
+    state.status.setStatus('2', 'failed');
+    state.status.setStatus('3', 'failed');
+    state.status.setStatus('4', 'no_media');
+    state.addError('2', ERROR_TYPES.DOWNLOAD_FAILED, { message: 'x' });
+    state.addError('5', ERROR_TYPES.MEDIA_404, { message: 'y' }); // error only
+    state.media.recordFailure('2', 'a.jpg', '404');
+    state.media.recordFailure('5', 'b.jpg', '404');
+    // successful + media failure only: not in retry set
+    state.media.recordFailure('1', 'keep.jpg', '404');
+
+    const result = state.prepareAllFailedForRetry();
+    assert.equal(result.retryable, true);
+    assert.equal(result.failedCleared, 2);
+    assert.equal(result.errorsCleared, 2);
+    assert.equal(state.status.getStatus('1'), 'successful');
+    assert.equal(state.status.getStatus('2'), null);
+    assert.equal(state.status.getStatus('3'), null);
+    assert.equal(state.status.getStatus('4'), 'no_media');
+    assert.equal(state.hasError('2'), false);
+    assert.equal(state.hasError('5'), false);
+    assert.equal(state.media.getFailure('2', 'a.jpg'), undefined);
+    assert.equal(state.media.getFailure('5', 'b.jpg'), undefined);
+    assert.ok(state.media.getFailure('1', 'keep.jpg'));
+  });
+
   it('inserts liked tweets and checkpoint', () => {
     const added = state.liked.insertLikedTweets(['100', '200'], 'test');
     assert.equal(added, 2);
