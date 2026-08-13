@@ -91,6 +91,46 @@ function fmtDate(s) {
   }).format(d);
 }
 
+function fmtBytes(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v < 0) return '';
+  if (v < 1024) return `${Math.round(v)} B`;
+  if (v < 1024 * 1024) return `${(v / 1024).toFixed(v < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(v / (1024 * 1024)).toFixed(v < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
+function fmtDims(f) {
+  if (!f || !f.width || !f.height) return '';
+  return `${f.width}×${f.height}`;
+}
+
+function fmtDuration(sec) {
+  const v = Number(sec);
+  if (!Number.isFinite(v) || v < 0) return '';
+  const s = Math.round(v);
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return m > 0 ? `${m}:${String(r).padStart(2, '0')}` : `${s}秒`;
+}
+
+function mediaKindLabel(f) {
+  if (!f) return '';
+  if (f.kind === 'video') return '動画';
+  if (f.format) return String(f.format).toUpperCase();
+  if (f.mime && f.mime.startsWith('image/')) return f.mime.replace('image/', '').toUpperCase();
+  return f.kind === 'image' ? '画像' : f.kind || '';
+}
+
+function mediaDetailParts(f) {
+  if (!f) return [];
+  return [mediaKindLabel(f), fmtDims(f), fmtDuration(f.duration), fmtBytes(f.size), f.name].filter(Boolean);
+}
+
+function mediaHoverText(f, author) {
+  const head = author ? `@${author}` : '';
+  return [head, mediaDetailParts(f).join(' · ')].filter(Boolean).join('\n');
+}
+
 function statusBadge(status, errorType) {
   if (errorType && !status) return `<span class="badge error">${esc(errorType)}</span>`;
   const st = status || 'pending';
@@ -216,15 +256,21 @@ async function loadMore() {
   }
 }
 
-function mediaGrid(files, tweetId) {
+function mediaGrid(files, tweetId, author) {
   if (!files || !files.length) return '';
   const n = Math.min(files.length, 4);
   const cells = files.slice(0, 4).map((f, i) => {
+    const tip = mediaHoverText(f, author);
+    const attrs = `class="media-cell" data-open="${esc(tweetId)}" data-idx="${i}" title="${esc(tip.replace(/\n/g, ' · '))}"`;
+    const data = `data-name="${esc(f.name || '')}" data-size="${esc(f.size ?? '')}" data-kind="${esc(f.kind || '')}"`;
+    let media = '';
     if (f.kind === 'video') {
-      return `<video src="${esc(f.url)}" muted playsinline preload="metadata" data-open="${esc(tweetId)}" data-idx="${i}"></video>`;
+      media = `<video src="${esc(f.url)}" muted playsinline preload="metadata" ${data}></video>`;
+    } else {
+      const src = f.thumb || f.url;
+      media = `<img src="${esc(src)}" alt="${esc(f.name || '')}" loading="lazy" ${data}>`;
     }
-    const src = f.thumb || f.url;
-    return `<img src="${esc(src)}" alt="" loading="lazy" data-open="${esc(tweetId)}" data-idx="${i}">`;
+    return `<div ${attrs}>${media}<div class="media-tip" data-author="${esc(author || '')}">${esc(tip)}</div></div>`;
   });
   return `<div class="media-grid n${n}">${cells.join('')}</div>`;
 }
@@ -244,27 +290,31 @@ function feedCardHtml(t) {
           <div class="meta">${statusBadge(t.status, t.error_type)}<span>${esc(fmtDate(t.created_at))}</span></div>
         </div>
         <div class="text">${esc(t.text || '')}</div>
-        ${mediaGrid(t.files, t.tweet_id)}
+        ${mediaGrid(t.files, t.tweet_id, t.author_username)}
       </article>`;
 }
 
 function galleryItemHtml(m, i) {
   const spec = GALLERY_SIZES[state.gallerySize];
   const f = m.file || (m.files && m.files[0]);
-  const who = m.author_username ? `@${m.author_username}` : m.tweet_id;
+  const who = m.author_username ? m.author_username : '';
+  const tip = mediaHoverText(f, who);
   let media = '<div class="vid-fallback">ファイルなし</div>';
+  const data = f
+    ? `data-name="${esc(f.name || '')}" data-size="${esc(f.size ?? '')}" data-kind="${esc(f.kind || '')}"`
+    : '';
   if (f && f.kind === 'video') {
-    media = `<video src="${esc(f.url)}" muted preload="metadata"></video>`;
+    media = `<video src="${esc(f.url)}" muted preload="metadata" ${data}></video>`;
   } else if (f) {
     const src =
       f.name && m.tweet_id
         ? `/thumb/${encodeURIComponent(m.tweet_id)}/${encodeURIComponent(f.name)}?w=${spec.thumb}`
         : f.thumb || f.url;
-    media = `<img src="${esc(src)}" alt="" loading="lazy">`;
+    media = `<img src="${esc(src)}" alt="${esc(f.name || '')}" loading="lazy" ${data}>`;
   }
-  return `<button type="button" class="g-item" data-gidx="${i}">
+  return `<button type="button" class="g-item" data-gidx="${i}" title="${esc(tip.replace(/\n/g, ' · '))}">
         ${media}
-        <div class="g-cap">${esc(who)}</div>
+        <div class="g-cap" data-author="${esc(who)}">${esc(tip)}</div>
       </button>`;
 }
 
@@ -425,6 +475,7 @@ function appendNewItems() {
     canvas.querySelector('table.data tbody').insertAdjacentHTML('beforeend', slice.map(errorRowHtml).join(''));
   }
   state.rendered = state.items.length;
+  bindMediaMeta(canvas);
 }
 
 function restyleGallery() {
@@ -618,6 +669,120 @@ function setAuthorTab(tab) {
   loadMore();
 }
 
+function bindMediaMeta(root) {
+  if (!root) return;
+  for (const v of root.querySelectorAll('video')) {
+    if (v.dataset.metaBound === '1') continue;
+    v.dataset.metaBound = '1';
+    const apply = () => {
+      if (!v.videoWidth) return;
+      const f = {
+        name: v.dataset.name,
+        kind: 'video',
+        size: Number(v.dataset.size),
+        width: v.videoWidth,
+        height: v.videoHeight,
+        duration: v.duration,
+      };
+      const cap = v.parentElement && v.parentElement.querySelector('.g-cap, .media-tip');
+      const author = (cap && cap.dataset.author) || '';
+      const text = mediaHoverText(f, author);
+      if (cap) cap.textContent = text;
+      const host = v.closest('[title]');
+      if (host) host.title = text.replace(/\n/g, ' · ');
+      const key = v.dataset.name || '';
+      if (key && typeof CSS !== 'undefined' && CSS.escape) {
+        const sel = CSS.escape(key);
+        const dimEl = root.querySelector(`[data-media-dim="${sel}"]`);
+        const durEl = root.querySelector(`[data-media-dur="${sel}"]`);
+        if (dimEl) dimEl.textContent = fmtDims(f) || '—';
+        if (durEl) durEl.textContent = fmtDuration(v.duration) || '—';
+      }
+    };
+    v.addEventListener('loadedmetadata', apply);
+    if (v.readyState >= 1) apply();
+  }
+}
+
+function matchMediaItem(tweet, file) {
+  const items = (tweet && tweet.media_items) || [];
+  const name = file && file.name;
+  if (!name) return null;
+  return (
+    items.find((m) => {
+      const g = m.guessed_filename || m.local_filename || '';
+      return g === name || String(g).replace(/:orig$/, '') === name;
+    }) || null
+  );
+}
+
+function inspectorMediaHtml(tweet) {
+  const files = tweet.files || [];
+  const items = tweet.media_items || [];
+  if (!files.length && !items.length) return '';
+  const cards = files
+    .map((f, i) => {
+      const db = matchMediaItem(tweet, f);
+      const preview =
+        f.kind === 'video'
+          ? `<video src="${esc(f.url)}" muted playsinline preload="metadata" data-name="${esc(f.name || '')}" data-size="${esc(
+              f.size ?? ''
+            )}"></video>`
+          : `<img src="${esc(f.thumb || f.url)}" alt="">`;
+      const tip = mediaHoverText(f, tweet.author_username);
+      return `<div class="media-detail">
+        <div class="media-cell" data-open="${esc(tweet.tweet_id)}" data-idx="${i}" title="${esc(tip.replace(/\n/g, ' · '))}">
+          ${preview}
+          <div class="media-tip" data-author="${esc(tweet.author_username || '')}">${esc(tip)}</div>
+        </div>
+        <dl class="kv">
+          <dt>ファイル</dt><dd class="mono">${esc(f.name || '—')}</dd>
+          <dt>種類</dt><dd>${esc(mediaKindLabel(f) || '—')}</dd>
+          <dt>解像度</dt><dd data-media-dim="${esc(f.name || '')}">${esc(fmtDims(f) || '—')}</dd>
+          <dt>長さ</dt><dd data-media-dur="${esc(f.name || '')}">${esc(
+            f.kind === 'video' ? fmtDuration(f.duration) || '…' : '—'
+          )}</dd>
+          <dt>容量</dt><dd>${esc(fmtBytes(f.size) || '—')}</dd>
+          <dt>形式</dt><dd>${esc(f.format || f.mime || '—')}</dd>
+          <dt>更新</dt><dd>${esc(fmtDate(f.mtime) || '—')}</dd>
+          <dt>DB</dt><dd>${esc(db ? `${db.media_type || ''} ${db.download_status || ''}`.trim() : '—')}</dd>
+          <dt>URL</dt><dd class="mono">${
+            db && db.remote_url
+              ? `<a href="${esc(db.remote_url)}" target="_blank" rel="noreferrer">${esc(db.remote_url)}</a>`
+              : '—'
+          }</dd>
+        </dl>
+        <div class="actions">
+          <a class="text-btn" href="${esc(f.url)}" target="_blank" rel="noreferrer">開く</a>
+          <a class="text-btn" href="${esc(f.url)}?download=1">保存</a>
+        </div>
+      </div>`;
+    })
+    .join('');
+  const missing = items.filter((m) => {
+    const g = m.guessed_filename || m.local_filename;
+    if (!g) return true;
+    return !files.some((f) => f.name === g || f.name === String(g).replace(/:orig$/, ''));
+  });
+  const missingHtml = missing.length
+    ? `<div class="rail-label">未取得 / DB のみ</div>${missing
+        .map(
+          (m) => `<dl class="kv">
+            <dt>種別</dt><dd>${esc(m.media_type || '—')}</dd>
+            <dt>状態</dt><dd>${esc(m.download_status || '—')}</dd>
+            <dt>ファイル</dt><dd class="mono">${esc(m.guessed_filename || m.local_filename || '—')}</dd>
+            <dt>URL</dt><dd class="mono">${
+              m.remote_url
+                ? `<a href="${esc(m.remote_url)}" target="_blank" rel="noreferrer">${esc(m.remote_url)}</a>`
+                : '—'
+            }</dd>
+          </dl>`
+        )
+        .join('')}`
+    : '';
+  return `<div class="rail-label">メディア詳細</div>${cards}${missingHtml}`;
+}
+
 async function loadDb() {
   try {
     const data = await api('/api/tables');
@@ -667,7 +832,7 @@ async function selectTweet(id) {
         <a class="text-btn" href="${xUrl}" target="_blank" rel="noreferrer">X で開く</a>
         <button type="button" class="text-btn" data-copy="${esc(id)}">ID をコピー</button>
       </div>
-      ${mediaGrid(tweet.files, tweet.tweet_id)}
+      ${inspectorMediaHtml(tweet)}
       ${
         tweet.error_details
           ? `<div class="rail-label">エラー詳細</div><pre class="json">${esc(
@@ -685,6 +850,7 @@ async function selectTweet(id) {
       <div class="rail-label">record JSON</div>
       <pre class="json">${esc(JSON.stringify(tweet.record || tweet, null, 2))}</pre>
     `;
+    bindMediaMeta($('ins-body'));
   } catch (err) {
     $('ins-body').innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
   }
@@ -693,7 +859,8 @@ async function selectTweet(id) {
 function collectLightboxItems(files, tweet) {
   return (files || []).map((f) => ({
     ...f,
-    caption: `${tweet.author_username ? '@' + tweet.author_username + ' · ' : ''}${tweet.tweet_id} · ${f.name}`,
+    author: tweet.author_username || '',
+    tweet_id: tweet.tweet_id,
   }));
 }
 
@@ -714,7 +881,25 @@ function renderLightbox() {
   } else {
     media.innerHTML = `<img src="${esc(item.url)}" alt="">`;
   }
-  $('lb-cap').textContent = `${item.caption || item.name}  (${index + 1}/${items.length})`;
+  const setCap = (f = item) => {
+    const cap =
+      [f.author ? `@${f.author}` : '', f.tweet_id, ...mediaDetailParts(f)].filter(Boolean).join(' · ') ||
+      f.name ||
+      '';
+    $('lb-cap').textContent = `${cap}  (${index + 1}/${items.length})`;
+  };
+  setCap();
+  const video = media.querySelector('video');
+  if (video) {
+    video.addEventListener('loadedmetadata', () => {
+      setCap({
+        ...item,
+        width: video.videoWidth,
+        height: video.videoHeight,
+        duration: video.duration,
+      });
+    });
+  }
   $('lb-open').onclick = () => window.open(item.url + '?download=1', '_blank');
 }
 
@@ -771,7 +956,7 @@ async function onCanvasClick(e) {
       .map((m) => {
         const f = m.file || (m.files && m.files[0]);
         return f
-          ? { ...f, caption: `${m.author_username ? '@' + m.author_username + ' · ' : ''}${m.tweet_id}` }
+          ? { ...f, author: m.author_username || '', tweet_id: m.tweet_id }
           : null;
       })
       .filter(Boolean);

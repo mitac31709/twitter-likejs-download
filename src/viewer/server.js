@@ -119,14 +119,63 @@ function filePayload(tweetId, file) {
     name: file.name,
     kind: file.kind || kindOf(file.name),
     size: file.size,
+    mtime: file.mtime || null,
+    mime: mimeFor(file.name),
     url: `/media/${encodeURIComponent(tweetId)}/${encodeURIComponent(file.name)}`,
     thumb: file.kind === 'video' ? null : `/thumb/${encodeURIComponent(tweetId)}/${encodeURIComponent(file.name)}?w=360`,
   };
 }
 
-function attachTweetFiles(downloadsDir, item) {
-  const files = listTweetFiles(downloadsDir, item.tweet_id).map((f) => filePayload(item.tweet_id, f));
+const imageMetaCache = new Map();
+
+async function imageMetaFor(absPath, mtimeMs) {
+  const key = `${absPath}|${mtimeMs}`;
+  if (imageMetaCache.has(key)) return imageMetaCache.get(key);
+  let info = null;
+  try {
+    const meta = await sharp(absPath, { failOn: 'none' }).rotate().metadata();
+    if (meta.width && meta.height) {
+      info = { width: meta.width, height: meta.height, format: meta.format || null };
+    }
+  } catch {
+    info = null;
+  }
+  if (imageMetaCache.size > 5000) imageMetaCache.clear();
+  imageMetaCache.set(key, info);
+  return info;
+}
+
+async function enrichFilePayload(downloadsDir, tweetId, payload) {
+  if (!payload || payload.kind !== 'image') return payload;
+  try {
+    const abs = resolveTweetFile(downloadsDir, tweetId, payload.name);
+    const st = fs.statSync(abs);
+    const meta = await imageMetaFor(abs, st.mtimeMs);
+    if (meta) Object.assign(payload, meta);
+  } catch {
+    /* ignore */
+  }
+  return payload;
+}
+
+async function attachTweetFiles(downloadsDir, item) {
+  const tweetId = item.tweet_id;
+  const files = await Promise.all(
+    listTweetFiles(downloadsDir, tweetId).map((f) =>
+      enrichFilePayload(downloadsDir, tweetId, filePayload(tweetId, f))
+    )
+  );
   return { ...item, files };
+}
+
+async function attachMediaItem(downloadsDir, item) {
+  const { files, file } = pickDiskFile(downloadsDir, item.tweet_id, item.guessed_filename);
+  const payloads = await Promise.all(
+    files.map((f) => enrichFilePayload(downloadsDir, item.tweet_id, filePayload(item.tweet_id, f)))
+  );
+  const chosenName = (file || (item.position != null ? files[item.position] : null) || {}).name;
+  const chosen = payloads.find((p) => p && p.name === chosenName) || payloads[item.position] || null;
+  return { ...item, file: chosen, files: payloads };
 }
 
 async function serveMediaFile(res, absPath, filename, { download = false } = {}) {
@@ -291,21 +340,16 @@ function createViewerServer(options = {}) {
         sendError(res, 404, '投稿者が見つかりません');
         return;
       }
-      author.recent_media = (author.recent_media || []).map((item) => {
-        const { files, file } = pickDiskFile(downloadsDir, item.tweet_id, item.guessed_filename);
-        return {
-          ...item,
-          file: filePayload(item.tweet_id, file || (item.position != null ? files[item.position] : null)),
-          files: files.map((f) => filePayload(item.tweet_id, f)),
-        };
-      });
+      author.recent_media = await Promise.all(
+        (author.recent_media || []).map((item) => attachMediaItem(downloadsDir, item))
+      );
       sendJson(res, 200, author);
       return;
     }
 
     if (req.method === 'GET' && p === '/api/tweets') {
       const result = queries.listTweets(q);
-      result.items = result.items.map((item) => attachTweetFiles(downloadsDir, item));
+      result.items = await Promise.all(result.items.map((item) => attachTweetFiles(downloadsDir, item)));
       sendJson(res, 200, result);
       return;
     }
@@ -317,21 +361,14 @@ function createViewerServer(options = {}) {
         sendError(res, 404, 'ツイートが見つかりません');
         return;
       }
-      const files = listTweetFiles(downloadsDir, tweet.tweet_id).map((f) => filePayload(tweet.tweet_id, f));
-      sendJson(res, 200, { ...tweet, files });
+      const attached = await attachTweetFiles(downloadsDir, tweet);
+      sendJson(res, 200, attached);
       return;
     }
 
     if (req.method === 'GET' && p === '/api/media') {
       const result = queries.listMedia(q);
-      result.items = result.items.map((item) => {
-        const { files, file } = pickDiskFile(downloadsDir, item.tweet_id, item.guessed_filename);
-        return {
-          ...item,
-          file: filePayload(item.tweet_id, file || (item.position != null ? files[item.position] : null)),
-          files: files.map((f) => filePayload(item.tweet_id, f)),
-        };
-      });
+      result.items = await Promise.all(result.items.map((item) => attachMediaItem(downloadsDir, item)));
       sendJson(res, 200, result);
       return;
     }

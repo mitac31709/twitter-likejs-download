@@ -233,6 +233,8 @@ describe('viewer http', () => {
     const tweets = await fetch(`${base}/api/tweets`).then((r) => r.json());
     assert.equal(tweets.items[0].tweet_id, '100');
     assert.equal(tweets.items[0].files[0].name, 'AAA.jpg');
+    assert.ok(tweets.items[0].files[0].size >= 4);
+    assert.ok(tweets.items[0].files[0].mime);
     const html = await fetch(`${base}/`).then((r) => r.text());
     assert.match(html, /いいねアーカイブ/);
     const media = await fetch(`${base}/media/100/AAA.jpg`);
