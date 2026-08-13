@@ -166,7 +166,8 @@ function getLikesSyncSettings() {
   return {
     firstRunCap: 100,
     largeDiffWarningThreshold: 150,
-    checkpointTopCount: 5,
+    checkpointTopCount: 20,
+    boundaryMinMatches: 10,
     stallScrollsBeforeBoundary: 14,
     maxScrolls: 120,
     defaultRequestDelayMs: 600,

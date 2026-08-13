@@ -29,7 +29,6 @@ const {
   loadCheckpoint,
   saveCheckpoint,
   resolveBoundarySequence,
-  findTailOverlap,
   findBoundaryCutoff,
   printFirstRunWarning,
   writeDiffOutputs,
@@ -133,12 +132,10 @@ async function collectNewTweetIdsViaApi(
     const hit = findBoundaryCutoff(acc, seq);
     if (!hit) return null;
     const raw = acc.slice(0, hit.cutoffIndex);
-    if (hit.mode === 'ordered' && hit.usedSuffixFrom > 0) {
+    if (hit.mode === 'ordered') {
       logSticky(
-        `境界判定: 順序一致（ギャップ許容）でチェックポイント末尾 ${hit.matchedCount} 件を検出（先頭 ${hit.usedSuffixFrom} 件は未一致）`
+        `境界判定: 同じ順番で ${hit.matchedCount} 件が合致（チェックポイント先頭から ${hit.usedSuffixFrom} 件スキップ）`
       );
-    } else if (hit.mode === 'ordered') {
-      logSticky(`境界判定: 順序一致（ギャップ許容）で ${hit.matchedCount} 件を検出`);
     }
     const orderedNew = raw.slice(0, maxToCollect);
     return {
@@ -241,19 +238,13 @@ async function main() {
   const topNow = topBatch[0];
   logSticky(`先頭ツイート ID: ${topNow}`);
 
-  const scanIds = topBatch.slice(0, Math.max(24, CHECKPOINT_TOP_COUNT));
-  let overlap = null;
+  const scanIds = topBatch.slice(0, Math.max(40, CHECKPOINT_TOP_COUNT));
   if (savedTop5.length >= 2) {
-    overlap = findTailOverlap(scanIds, savedTop5);
-    if (overlap && overlap.newCount === 0) {
+    const hit = findBoundaryCutoff(scanIds, savedTop5);
+    if (hit && hit.cutoffIndex === 0) {
       logSticky(
-        `いいね欄先頭とチェックポイント（先頭最大 ${CHECKPOINT_TOP_COUNT} 件の連続一致で照合）: 新しい差分はありません。`
+        `いいね欄先頭とチェックポイント（先頭 ${CHECKPOINT_TOP_COUNT} 件のうち同じ順番で ${hit.matchedCount} 件が合致）: 新しい差分はありません。`
       );
-      if (overlap.matchedSuffixFrom > 0) {
-        logSticky(
-          `  （チェックポイント先頭 ${overlap.matchedSuffixFrom} 件は一覧に無く、以降 ${overlap.suffix.length} 件の連続で位置を合わせました）`
-        );
-      }
       await saveCheckpoint({
         previousTopTweetId: topNow,
         topTweetIds5: topBatch.slice(0, CHECKPOINT_TOP_COUNT),
@@ -274,14 +265,6 @@ async function main() {
   }
 
   let boundarySeq = savedTop5.slice();
-  if (overlap && overlap.suffix && overlap.suffix.length) {
-    boundarySeq = overlap.suffix;
-    if (overlap.newCount > 0 || overlap.matchedSuffixFrom > 0) {
-      logSticky(
-        `差分終端の目印: チェックポイントの連続 ${boundarySeq.length} 件（先頭からの新規 ${overlap.newCount} 件ぶんを検出）`
-      );
-    }
-  }
 
   let maxLikePages = MAX_LIKE_PAGES;
   let noPageCap = false;

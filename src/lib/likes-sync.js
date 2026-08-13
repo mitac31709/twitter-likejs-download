@@ -91,7 +91,17 @@ function indexOfSubsequence(arr, sub) {
   return -1;
 }
 
+function requiredBoundaryMatches(seqLen, minWanted) {
+  if (seqLen >= minWanted) return minWanted;
+  return Math.max(2, Math.ceil(seqLen / 2));
+}
+
+/**
+ * いまのいいね欄 `arr` から、前回先頭列 `boundarySeq` の切れ目を探す。
+ * 完全連続一致、なければ「同じ順番で N 件」（既定は 20 件中 10 件）。途中の削除は飛ばす。
+ */
 function findBoundaryCutoff(arr, boundarySeq, options = {}) {
+  const defaults = likesDefaults();
   const a = arr.map(String);
   const seq = boundarySeq.map(String).filter(Boolean);
   if (seq.length === 0) return null;
@@ -101,57 +111,49 @@ function findBoundaryCutoff(arr, boundarySeq, options = {}) {
     return { cutoffIndex: exact, mode: 'exact', matchedCount: seq.length, usedSuffixFrom: 0 };
   }
 
-  const maxGap = Number.isFinite(options.maxGap) ? Math.max(1, options.maxGap) : 120;
-  const maxSpan = Number.isFinite(options.maxSpan) ? Math.max(1, options.maxSpan) : 2000;
-  const minOrderedMatchesDefault = seq.length >= 3 ? 3 : seq.length;
-  const minOrderedMatches = Number.isFinite(options.minOrderedMatches)
-    ? Math.max(2, Math.min(seq.length, options.minOrderedMatches))
-    : minOrderedMatchesDefault;
+  const minWanted = Number.isFinite(options.minOrderedMatches)
+    ? Math.max(2, options.minOrderedMatches)
+    : defaults.boundaryMinMatches;
+  const minMatches = requiredBoundaryMatches(seq.length, minWanted);
+  const maxGap = Number.isFinite(options.maxGap) ? Math.max(1, options.maxGap) : 80;
+  const maxSpan = Number.isFinite(options.maxSpan) ? Math.max(1, options.maxSpan) : 800;
 
-  let best = null;
-  for (let suffixFrom = 0; suffixFrom < seq.length; suffixFrom++) {
-    const target = seq.slice(suffixFrom);
-    if (target.length < minOrderedMatches) continue;
-
-    let firstPos = -1;
-    let lastPos = -1;
-    let scanFrom = 0;
-    let ok = true;
-    for (const id of target) {
-      let found = -1;
-      const scanLimit = lastPos >= 0 ? Math.min(a.length - 1, lastPos + maxGap) : a.length - 1;
-      for (let i = scanFrom; i <= scanLimit; i++) {
-        if (a[i] === id) {
-          found = i;
-          break;
-        }
-      }
-      if (found < 0) {
-        ok = false;
+  let window = [];
+  let seqFrom = 0;
+  for (let i = 0; i < a.length; i++) {
+    let foundInSeq = -1;
+    for (let s = seqFrom; s < seq.length; s++) {
+      if (seq[s] === a[i]) {
+        foundInSeq = s;
         break;
       }
-      if (firstPos < 0) firstPos = found;
-      lastPos = found;
-      scanFrom = found + 1;
     }
-    if (!ok) continue;
-    if (lastPos - firstPos > maxSpan) continue;
+    if (foundInSeq < 0) continue;
 
-    const candidate = {
-      cutoffIndex: firstPos,
-      mode: 'ordered',
-      matchedCount: target.length,
-      usedSuffixFrom: suffixFrom,
-    };
-    if (
-      !best ||
-      candidate.matchedCount > best.matchedCount ||
-      (candidate.matchedCount === best.matchedCount && candidate.cutoffIndex < best.cutoffIndex)
+    const last = window[window.length - 1];
+    if (last && i - last.arrIndex > maxGap) {
+      window = [{ arrIndex: i, seqIndex: foundInSeq }];
+    } else {
+      window.push({ arrIndex: i, seqIndex: foundInSeq });
+    }
+    seqFrom = foundInSeq + 1;
+
+    while (
+      window.length >= minMatches &&
+      window[window.length - 1].arrIndex - window[0].arrIndex > maxSpan
     ) {
-      best = candidate;
+      window.shift();
+    }
+    if (window.length >= minMatches) {
+      return {
+        cutoffIndex: window[0].arrIndex,
+        mode: 'ordered',
+        matchedCount: window.length,
+        usedSuffixFrom: window[0].seqIndex,
+      };
     }
   }
-  return best;
+  return null;
 }
 
 async function resolveBoundarySequence(checkpoint) {
@@ -253,6 +255,9 @@ module.exports = {
   },
   get CHECKPOINT_TOP_COUNT() {
     return likesDefaults().checkpointTopCount;
+  },
+  get BOUNDARY_MIN_MATCHES() {
+    return likesDefaults().boundaryMinMatches;
   },
   get STALL_SCROLLS_BEFORE_BOUNDARY() {
     return likesDefaults().stallScrollsBeforeBoundary;

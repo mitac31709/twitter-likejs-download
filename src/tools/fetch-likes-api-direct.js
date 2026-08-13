@@ -26,7 +26,6 @@ const {
   loadCheckpoint,
   saveCheckpoint,
   resolveBoundarySequence,
-  findTailOverlap,
   findBoundaryCutoff,
   printFirstRunWarning,
   writeDiffOutputs,
@@ -434,12 +433,10 @@ async function collectNewTweetIdsViaDirectApi(boundarySequence, opts) {
     const hit = findBoundaryCutoff(acc, seq);
     if (!hit) return null;
     const raw = acc.slice(0, hit.cutoffIndex);
-    if (hit.mode === 'ordered' && hit.usedSuffixFrom > 0) {
+    if (hit.mode === 'ordered') {
       logSticky(
-        `境界判定: 順序一致（ギャップ許容）でチェックポイント末尾 ${hit.matchedCount} 件を検出（先頭 ${hit.usedSuffixFrom} 件は未一致）`
+        `境界判定: 同じ順番で ${hit.matchedCount} 件が合致（チェックポイント先頭から ${hit.usedSuffixFrom} 件スキップ）`
       );
-    } else if (hit.mode === 'ordered') {
-      logSticky(`境界判定: 順序一致（ギャップ許容）で ${hit.matchedCount} 件を検出`);
     }
     return {
       orderedNew: raw.slice(0, opts.maxToCollect),
@@ -591,12 +588,13 @@ async function main() {
   const topNow = firstPage.tweetIds[0];
   logSticky(`先頭ツイート ID: ${topNow}`);
 
-  const scanIds = firstPage.tweetIds.slice(0, Math.max(24, CHECKPOINT_TOP_COUNT));
-  let overlap = null;
+  const scanIds = firstPage.tweetIds.slice(0, Math.max(40, CHECKPOINT_TOP_COUNT));
   if (savedTop5.length >= 2) {
-    overlap = findTailOverlap(scanIds, savedTop5);
-    if (overlap && overlap.newCount === 0) {
-      logSticky(`いいね欄先頭とチェックポイント（先頭最大 ${CHECKPOINT_TOP_COUNT} 件の連続一致で照合）: 新しい差分はありません。`);
+    const hit = findBoundaryCutoff(scanIds, savedTop5);
+    if (hit && hit.cutoffIndex === 0) {
+      logSticky(
+        `いいね欄先頭とチェックポイント（先頭 ${CHECKPOINT_TOP_COUNT} 件のうち同じ順番で ${hit.matchedCount} 件が合致）: 新しい差分はありません。`
+      );
       await saveCheckpoint({
         previousTopTweetId: topNow,
         topTweetIds5: firstPage.tweetIds.slice(0, CHECKPOINT_TOP_COUNT),
@@ -617,9 +615,6 @@ async function main() {
   }
 
   let boundarySeq = savedTop5.slice();
-  if (overlap && overlap.suffix && overlap.suffix.length) {
-    boundarySeq = overlap.suffix;
-  }
 
   let maxApiPages = MAX_API_PAGES;
   let noPageCap = false;
