@@ -63,6 +63,11 @@
               <option value="author">投稿者</option>
               <option value="fetched">取得日</option>
             </select>
+            <label class="size-ctrl is-hidden" id="gallery-size-wrap">
+              サイズ
+              <input id="gallery-size" type="range" min="0" max="4" step="1" value="2" aria-label="ギャラリー画像サイズ" />
+              <span id="gallery-size-label">中</span>
+            </label>
           </div>
           <div class="filters is-hidden" id="filters-errors">
             <select id="error-type" aria-label="エラータイプ">

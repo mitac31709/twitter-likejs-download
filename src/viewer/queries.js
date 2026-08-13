@@ -152,18 +152,23 @@ function createViewerQueries(db) {
     return { where, params };
   }
 
-  function orderClause(sort) {
+  /**
+   * created_at は ISO と Twitter 旧形式 ("Tue May 29 06:02:21 +0000 2018") が混在し、
+   * 文字列ソートでは時系列にならない。Snowflake の tweet_id が投稿時刻順。
+   */
+  function orderClause(sort, { idAlias = 'lt', extra = '' } = {}) {
+    const byId = (dir) => `CAST(${idAlias}.tweet_id AS INTEGER) ${dir}${extra}`;
     switch (sort) {
       case 'newest':
-        return 't.created_at DESC NULLS LAST, lt.sort_order ASC';
+        return byId('DESC');
       case 'oldest':
-        return 't.created_at ASC NULLS LAST, lt.sort_order ASC';
+        return byId('ASC');
       case 'author':
-        return 't.author_username COLLATE NOCASE ASC, lt.sort_order ASC';
+        return `t.author_username COLLATE NOCASE ASC, ${byId('DESC')}`;
       case 'fetched':
-        return 't.fetched_at DESC NULLS LAST, lt.sort_order ASC';
+        return `t.fetched_at DESC, ${byId('DESC')}`;
       default:
-        return 'lt.sort_order ASC';
+        return `IFNULL(lt.sort_order, 999999999) ASC${extra}`;
     }
   }
 
@@ -354,6 +359,7 @@ function createViewerQueries(db) {
       FROM media_items m
       JOIN tweets t ON t.tweet_id = m.tweet_id
       LEFT JOIN tweet_status ts ON ts.tweet_id = m.tweet_id
+      LEFT JOIN liked_tweets lt ON lt.tweet_id = m.tweet_id
       ${whereSql}
     `;
     const total = db.prepare(`SELECT COUNT(*) AS c ${fromSql}`).get(...params).c;
@@ -373,7 +379,7 @@ function createViewerQueries(db) {
            t.created_at,
            ts.status
          ${fromSql}
-         ORDER BY t.created_at DESC NULLS LAST, m.tweet_id DESC, m.position ASC
+         ORDER BY ${orderClause(filters.sort, { idAlias: 'm', extra: ', m.position ASC' })}
          LIMIT ? OFFSET ?`
       )
       .all(...params, limit, offset)

@@ -161,6 +161,19 @@ body {
 .filters.is-hidden { display: none; }
 select { width: auto; min-width: 120px; }
 .count { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; }
+.size-ctrl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.size-ctrl.is-hidden { display: none; }
+.size-ctrl input[type="range"] {
+  width: 108px;
+  accent-color: var(--accent);
+}
 
 .canvas {
   flex: 1;
@@ -227,7 +240,7 @@ select { width: auto; min-width: 120px; }
 
 .gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--gallery-size, 188px), 1fr));
   gap: 8px;
 }
 .g-item {

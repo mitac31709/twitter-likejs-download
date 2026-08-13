@@ -1,5 +1,18 @@
 'use strict';
 
+const GALLERY_SIZES = [
+  { tile: 112, thumb: 240, label: 'XS' },
+  { tile: 148, thumb: 240, label: 'S' },
+  { tile: 188, thumb: 360, label: '中' },
+  { tile: 252, thumb: 360, label: 'L' },
+  { tile: 336, thumb: 720, label: 'XL' },
+];
+
+function readGallerySize() {
+  const n = Number.parseInt(localStorage.getItem('viewer.gallerySize') || '2', 10);
+  return Number.isFinite(n) ? Math.min(4, Math.max(0, n)) : 2;
+}
+
 const state = {
   view: 'feed',
   q: '',
@@ -9,6 +22,7 @@ const state = {
   sort: 'liked',
   errorType: '',
   author: '',
+  gallerySize: readGallerySize(),
   offset: 0,
   total: 0,
   items: [],
@@ -210,24 +224,41 @@ function renderFeed() {
 }
 
 function renderGallery() {
+  applyGallerySize();
   if (!state.items.length) {
     canvas.innerHTML = '<div class="empty">該当するメディアがありません</div>';
     return;
   }
+  const spec = GALLERY_SIZES[state.gallerySize];
   canvas.innerHTML = `<div class="gallery">${state.items
     .map((m, i) => {
       const f = m.file || (m.files && m.files[0]);
-      const src = f ? f.thumb || f.url : '';
       const who = m.author_username ? `@${m.author_username}` : m.tweet_id;
       let media = '<div class="vid-fallback">ファイルなし</div>';
-      if (f && f.kind === 'video') media = `<video src="${esc(f.url)}" muted preload="metadata"></video>`;
-      else if (src) media = `<img src="${esc(src)}" alt="" loading="lazy">`;
+      if (f && f.kind === 'video') {
+        media = `<video src="${esc(f.url)}" muted preload="metadata"></video>`;
+      } else if (f) {
+        const src =
+          f.name && m.tweet_id
+            ? `/thumb/${encodeURIComponent(m.tweet_id)}/${encodeURIComponent(f.name)}?w=${spec.thumb}`
+            : f.thumb || f.url;
+        media = `<img src="${esc(src)}" alt="" loading="lazy">`;
+      }
       return `<button type="button" class="g-item" data-gidx="${i}">
         ${media}
         <div class="g-cap">${esc(who)}</div>
       </button>`;
     })
     .join('')}</div>`;
+}
+
+function applyGallerySize() {
+  const spec = GALLERY_SIZES[state.gallerySize] || GALLERY_SIZES[2];
+  canvas.style.setProperty('--gallery-size', `${spec.tile}px`);
+  const label = $('gallery-size-label');
+  if (label) label.textContent = spec.label;
+  const input = $('gallery-size');
+  if (input && Number(input.value) !== state.gallerySize) input.value = String(state.gallerySize);
 }
 
 function renderErrors() {
@@ -344,6 +375,8 @@ function setView(view) {
   }
   $('filters-feed').classList.toggle('is-hidden', view === 'errors' || view === 'db');
   $('filters-errors').classList.toggle('is-hidden', view !== 'errors');
+  $('gallery-size-wrap').classList.toggle('is-hidden', view !== 'gallery');
+  if (view === 'gallery') applyGallerySize();
   resetList();
   if (view === 'db') {
     $('sentinel').hidden = true;
@@ -549,6 +582,14 @@ function bind() {
   $('sort').addEventListener('change', (e) => {
     state.sort = e.target.value;
     reload();
+  });
+  $('gallery-size').value = String(state.gallerySize);
+  applyGallerySize();
+  $('gallery-size').addEventListener('input', (e) => {
+    state.gallerySize = Number(e.target.value);
+    localStorage.setItem('viewer.gallerySize', String(state.gallerySize));
+    if (state.view === 'gallery') renderGallery();
+    else applyGallerySize();
   });
   $('error-type').addEventListener('change', (e) => {
     state.errorType = e.target.value;

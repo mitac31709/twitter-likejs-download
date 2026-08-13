@@ -103,6 +103,37 @@ describe('viewer queries', () => {
     assert.equal(queries.listTweets({ mediaType: 'photo' }).items[0].tweet_id, '100');
   });
 
+  it('sorts newest/oldest by tweet id even when created_at is Twitter text', () => {
+    db.prepare(
+      `INSERT INTO liked_tweets (tweet_id, sort_order, source, added_at) VALUES (?, ?, ?, ?)`
+    ).run('10', 10, 'test', '2024-01-01T00:00:00.000Z');
+    db.prepare(
+      `INSERT INTO liked_tweets (tweet_id, sort_order, source, added_at) VALUES (?, ?, ?, ?)`
+    ).run('20', 11, 'test', '2024-01-01T00:00:00.000Z');
+    state.tweets.saveTweetRecord({
+      id: '10',
+      createdAt: 'Wed Oct 10 20:19:24 +0000 2018',
+      description: 'older snowflake',
+      author: { username: 'alice', name: 'Alice' },
+      media: [{ type: 'photo', image: 'https://pbs.twimg.com/media/OLD.jpg' }],
+    });
+    state.tweets.saveTweetRecord({
+      id: '20',
+      createdAt: 'Mon Jan 01 00:00:00 +0000 2018',
+      description: 'newer snowflake',
+      author: { username: 'bob', name: 'Bob' },
+      media: [{ type: 'photo', image: 'https://pbs.twimg.com/media/NEW.jpg' }],
+    });
+    const newest = queries.listTweets({ sort: 'newest', q: 'snowflake' }).items.map((t) => t.tweet_id);
+    const oldest = queries.listTweets({ sort: 'oldest', q: 'snowflake' }).items.map((t) => t.tweet_id);
+    assert.deepEqual(newest, ['20', '10']);
+    assert.deepEqual(oldest, ['10', '20']);
+    const mediaNewest = queries.listMedia({ sort: 'newest', q: 'snowflake' }).items.map((t) => t.tweet_id);
+    const mediaOldest = queries.listMedia({ sort: 'oldest', q: 'snowflake' }).items.map((t) => t.tweet_id);
+    assert.deepEqual(mediaNewest, ['20', '10']);
+    assert.deepEqual(mediaOldest, ['10', '20']);
+  });
+
   it('returns tweet detail with parsed JSON and media items', () => {
     const tweet = queries.getTweet('100');
     assert.equal(tweet.author_username, 'alice');
