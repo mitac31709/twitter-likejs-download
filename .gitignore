@@ -1,25 +1,74 @@
-/downloads
-/.history
-/node_modules
-/user-analysis/*.json
-/download-log.txt
-/processed-tweets.json
-/error-tweets.json
-/media-download-failed.json
-/twitter-media-downloader.exe
-/ToHydrus/venv/
-/cookies.txt
-/photos/
-/.old/
-/processed-tweets.json.old
-/ToHydrus/model.onnx
-/.playwright-twitter-profile/
-/likes-playwright-checkpoint.json
-/likes-playwright-diff.json
-/likes-playwright-diff.part0.js
-/rettiwt-api-key.txt
-/config.json
-/.env
+# --- 秘密情報 ---
+.env
+.env.*
+!.env.example
+config.json
+cookies.txt
+**/cookies.txt
+rettiwt-api-key.txt
+**/rettiwt-api-key.txt
+
+# --- Twitter アーカイブ（個人データ） ---
+like.js
+following.js
+likes.js
+
+# --- 実行時データ ---
 /data/
-/like.js
-/likes-api-spec.json
+/downloads/
+/photos/
+/download-log.txt
+*.log
+npm-debug.log*
+
+# 旧 JSON 状態（SQLite 移行前）
+processed-tweets.json
+processed-tweets.json.old
+error-tweets.json
+media-download-failed.json
+likes-playwright-checkpoint.json
+likes-playwright-diff.json
+likes-playwright-diff.part*.js
+likes-api-spec.json
+
+# 解析スクリプトの出力
+/user-analysis/*.json
+wordcloud-tweets.png
+
+# SQLite 補助ファイル（data/ 外に置いた場合）
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+
+# --- Playwright ---
+.playwright-twitter-profile/
+.playwright-twitter-profile-*/
+playwright-report/
+test-results/
+
+# --- 依存・ビルド ---
+node_modules/
+/twitter-media-downloader.exe
+
+# Python / ToHydrus
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+/ToHydrus/venv/
+/ToHydrus/*.onnx
+
+# --- Graphify ---
+# 現行グラフ (graph.json 等) は追跡する。キャッシュと日付バックアップは除外。
+graphify-out/cache/
+graphify-out/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
+
+# --- 作業コピー・OS ---
+/.history/
+/.old/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*~
