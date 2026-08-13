@@ -237,6 +237,8 @@ describe('viewer http', () => {
     assert.ok(tweets.items[0].files[0].mime);
     const html = await fetch(`${base}/`).then((r) => r.text());
     assert.match(html, /いいねアーカイブ/);
+    assert.match(html, /mobile-tabs/);
+    assert.match(html, /menu-toggle/);
     const media = await fetch(`${base}/media/100/AAA.jpg`);
     assert.equal(media.status, 200);
     const author = await fetch(`${base}/api/authors/alice`).then((r) => r.json());

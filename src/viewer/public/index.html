@@ -2,21 +2,40 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0c0f" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>いいねアーカイブ</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body data-image-fit="cover">
     <div class="app">
-      <aside class="rail" aria-label="ナビゲーション">
+      <header class="mobile-bar" aria-label="モバイルヘッダー">
+        <button type="button" class="icon-btn mobile-bar-btn" id="menu-toggle" aria-label="メニュー" aria-controls="rail" aria-expanded="false">
+          ☰
+        </button>
+        <div class="mobile-bar-brand">
+          <div class="brand-title">いいねアーカイブ</div>
+          <div class="brand-sub" id="mobile-brand-handle">ローカル閲覧</div>
+        </div>
+        <button type="button" class="icon-btn mobile-bar-btn" id="filters-toggle" aria-label="絞り込み" aria-expanded="false" aria-controls="toolbar-filters">
+          絞込
+        </button>
+      </header>
+
+      <div class="scrim" id="rail-scrim" hidden></div>
+
+      <aside class="rail" id="rail" aria-label="ナビゲーション">
         <div class="brand">
           <div class="brand-mark" aria-hidden="true"></div>
           <div>
             <div class="brand-title">いいねアーカイブ</div>
             <div class="brand-sub" id="brand-handle">ローカル閲覧</div>
           </div>
+          <button type="button" class="icon-btn rail-close" id="rail-close" aria-label="メニューを閉じる">×</button>
         </div>
-        <nav class="nav" id="nav">
+        <nav class="nav nav-desktop" id="nav">
           <button type="button" class="nav-btn is-active" data-view="feed">フィード</button>
           <button type="button" class="nav-btn" data-view="gallery">ギャラリー</button>
           <button type="button" class="nav-btn" data-view="authors">投稿者</button>
@@ -26,17 +45,20 @@
         <div class="rail-stats" id="rail-stats"></div>
         <div class="rail-authors">
           <div class="rail-label">投稿者</div>
-          <input class="author-filter" id="author-q" type="search" placeholder="名前で絞る" />
+          <input class="author-filter" id="author-q" type="search" placeholder="名前で絞る" enterkeyhint="search" />
           <div class="author-list" id="author-list"></div>
         </div>
       </aside>
 
       <main class="stage">
-        <header class="toolbar">
-          <label class="search">
-            <span class="visually-hidden">検索</span>
-            <input id="q" type="search" placeholder="本文・ID・@ で検索  （/）" autocomplete="off" />
-          </label>
+        <header class="toolbar" id="toolbar-filters">
+          <div class="toolbar-top">
+            <label class="search">
+              <span class="visually-hidden">検索</span>
+              <input id="q" type="search" placeholder="本文・ID・@ で検索" autocomplete="off" enterkeyhint="search" />
+            </label>
+            <div class="count" id="result-count"></div>
+          </div>
           <div class="filters" id="filters-feed">
             <select id="status" aria-label="ステータス">
               <option value="">すべての状態</option>
@@ -79,12 +101,13 @@
               <option value="">すべてのエラー</option>
             </select>
           </div>
-          <div class="count" id="result-count"></div>
         </header>
         <div class="canvas" id="canvas"></div>
       </main>
 
+      <div class="scrim" id="inspector-scrim" hidden></div>
       <aside class="inspector" id="inspector" hidden>
+        <div class="inspector-handle" aria-hidden="true"></div>
         <div class="inspector-head">
           <div>
             <div class="inspector-kicker">ツイート</div>
@@ -94,6 +117,14 @@
         </div>
         <div class="inspector-body" id="ins-body"></div>
       </aside>
+
+      <nav class="mobile-tabs" id="mobile-tabs" aria-label="メインナビ">
+        <button type="button" class="tab-btn is-active" data-view="feed">フィード</button>
+        <button type="button" class="tab-btn" data-view="gallery">ギャラリー</button>
+        <button type="button" class="tab-btn" data-view="authors">投稿者</button>
+        <button type="button" class="tab-btn" data-view="errors">エラー</button>
+        <button type="button" class="tab-btn" data-view="db">DB</button>
+      </nav>
     </div>
 
     <dialog class="lightbox" id="lightbox">

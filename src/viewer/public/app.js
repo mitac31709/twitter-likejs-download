@@ -9,7 +9,12 @@ const GALLERY_SIZES = [
 ];
 
 function readGallerySize() {
-  const n = Number.parseInt(localStorage.getItem('viewer.gallerySize') || '2', 10);
+  const raw = localStorage.getItem('viewer.gallerySize');
+  if (raw == null) {
+    if (typeof matchMedia === 'function' && matchMedia('(max-width: 980px)').matches) return 1;
+    return 2;
+  }
+  const n = Number.parseInt(raw, 10);
   return Number.isFinite(n) ? Math.min(4, Math.max(0, n)) : 2;
 }
 
@@ -182,6 +187,8 @@ async function loadMeta() {
   state.stats = stats;
   state.authors = authors.items || [];
   $('brand-handle').textContent = meta.handle ? `@${meta.handle}` : 'ローカル閲覧';
+  const mobileHandle = $('mobile-brand-handle');
+  if (mobileHandle) mobileHandle.textContent = meta.handle ? `@${meta.handle}` : 'ローカル閲覧';
   document.title = meta.handle ? `いいねアーカイブ · @${meta.handle}` : 'いいねアーカイブ';
   renderStats();
   renderAuthors();
@@ -590,8 +597,38 @@ function cellTitle(v) {
 
 function updateNav() {
   const navView = state.view === 'author' ? 'authors' : state.view;
-  for (const btn of document.querySelectorAll('.nav-btn')) {
+  for (const btn of document.querySelectorAll('.nav-btn, .tab-btn')) {
     btn.classList.toggle('is-active', btn.dataset.view === navView);
+  }
+}
+
+function isNarrow() {
+  return typeof matchMedia === 'function' && matchMedia('(max-width: 980px)').matches;
+}
+
+function setRailOpen(open) {
+  document.body.classList.toggle('is-rail-open', open);
+  const scrim = $('rail-scrim');
+  if (scrim) scrim.hidden = !open;
+  const toggle = $('menu-toggle');
+  if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function setFiltersOpen(open) {
+  document.body.classList.toggle('is-filters-open', open);
+  const toggle = $('filters-toggle');
+  if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function setInspectorOpen(open) {
+  inspector.hidden = !open;
+  const showSheet = open && isNarrow();
+  document.body.classList.toggle('is-inspector-open', showSheet);
+  const scrim = $('inspector-scrim');
+  if (scrim) scrim.hidden = !showSheet;
+  if (!open) {
+    state.selectedId = null;
+    highlightSelected();
   }
 }
 
@@ -615,6 +652,9 @@ function setView(view, { keepAuthor = false } = {}) {
   updateNav();
   updateFilterVisibility();
   renderAuthors();
+  setRailOpen(false);
+  setFiltersOpen(false);
+  if (isNarrow()) setInspectorOpen(false);
   if (view === 'gallery' || (view === 'author' && state.authorTab === 'media')) applyGallerySize();
   resetList();
   if (view === 'authors') {
@@ -642,6 +682,8 @@ async function openAuthor(username, { pushHash = true } = {}) {
   updateNav();
   updateFilterVisibility();
   renderAuthors();
+  setRailOpen(false);
+  setFiltersOpen(false);
   resetList();
   canvas.innerHTML = '<div class="empty">読み込み中…</div>';
   try {
@@ -800,7 +842,7 @@ async function loadDb() {
 
 async function selectTweet(id) {
   state.selectedId = id;
-  inspector.hidden = false;
+  setInspectorOpen(true);
   $('ins-title').textContent = id;
   $('ins-body').innerHTML = '<div class="muted">読み込み中…</div>';
   highlightSelected();
@@ -1001,9 +1043,32 @@ async function onCanvasClick(e) {
 }
 
 function bind() {
-  for (const btn of document.querySelectorAll('.nav-btn')) {
+  for (const btn of document.querySelectorAll('.nav-btn, .tab-btn')) {
     btn.addEventListener('click', () => setView(btn.dataset.view));
   }
+  const menuToggle = $('menu-toggle');
+  if (menuToggle) {
+    menuToggle.addEventListener('click', () => {
+      const open = !document.body.classList.contains('is-rail-open');
+      if (open) setFiltersOpen(false);
+      setRailOpen(open);
+    });
+  }
+  const railClose = $('rail-close');
+  if (railClose) railClose.addEventListener('click', () => setRailOpen(false));
+  const railScrim = $('rail-scrim');
+  if (railScrim) railScrim.addEventListener('click', () => setRailOpen(false));
+  const filtersToggle = $('filters-toggle');
+  if (filtersToggle) {
+    filtersToggle.addEventListener('click', () => {
+      const open = !document.body.classList.contains('is-filters-open');
+      if (open) setRailOpen(false);
+      setFiltersOpen(open);
+    });
+  }
+  const inspectorScrim = $('inspector-scrim');
+  if (inspectorScrim) inspectorScrim.addEventListener('click', () => setInspectorOpen(false));
+
   const reload = debounce(() => {
     if (state.view === 'db') loadDb();
     else if (state.view === 'author') {
@@ -1066,11 +1131,7 @@ function bind() {
     openAuthor(btn.getAttribute('data-author'));
   });
   canvas.addEventListener('click', onCanvasClick);
-  $('ins-close').addEventListener('click', () => {
-    inspector.hidden = true;
-    state.selectedId = null;
-    highlightSelected();
-  });
+  $('ins-close').addEventListener('click', () => setInspectorOpen(false));
   $('ins-body').addEventListener('click', onCanvasClick);
   $('lb-close').addEventListener('click', () => lightbox.close());
   $('lb-prev').addEventListener('click', () => lightboxStep(-1));
@@ -1078,6 +1139,7 @@ function bind() {
   lightbox.addEventListener('click', (e) => {
     if (e.target === lightbox) lightbox.close();
   });
+  bindLightboxSwipe();
 
   canvas.addEventListener('scroll', () => {
     if (canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 480) loadMore();
@@ -1087,10 +1149,13 @@ function bind() {
     if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
       e.preventDefault();
       $('q').focus();
+      if (isNarrow()) setFiltersOpen(true);
     }
     if (e.key === 'Escape') {
       if (lightbox.open) lightbox.close();
-      else inspector.hidden = true;
+      else if (document.body.classList.contains('is-rail-open')) setRailOpen(false);
+      else if (document.body.classList.contains('is-filters-open')) setFiltersOpen(false);
+      else if (!inspector.hidden) setInspectorOpen(false);
     }
     if (lightbox.open && (e.key === 'ArrowLeft' || e.key === 'j')) lightboxStep(-1);
     if (lightbox.open && (e.key === 'ArrowRight' || e.key === 'k' || e.key === ' ')) {
@@ -1108,6 +1173,50 @@ function bind() {
   window.addEventListener('popstate', () => {
     if (!applyLocation()) setView('feed');
   });
+  window.addEventListener('resize', () => {
+    if (!isNarrow()) {
+      setRailOpen(false);
+      setFiltersOpen(false);
+      document.body.classList.remove('is-inspector-open');
+      const scrim = $('inspector-scrim');
+      if (scrim) scrim.hidden = true;
+    } else if (!inspector.hidden) {
+      document.body.classList.add('is-inspector-open');
+      const scrim = $('inspector-scrim');
+      if (scrim) scrim.hidden = false;
+    }
+  });
+}
+
+function bindLightboxSwipe() {
+  let startX = 0;
+  let startY = 0;
+  let tracking = false;
+  const stage = lightbox.querySelector('.lightbox-stage');
+  if (!stage) return;
+  stage.addEventListener(
+    'touchstart',
+    (e) => {
+      if (!e.touches[0]) return;
+      tracking = true;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+    },
+    { passive: true }
+  );
+  stage.addEventListener(
+    'touchend',
+    (e) => {
+      if (!tracking || !e.changedTouches[0]) return;
+      tracking = false;
+      const dx = e.changedTouches[0].clientX - startX;
+      const dy = e.changedTouches[0].clientY - startY;
+      if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      if (dx < 0) lightboxStep(1);
+      else lightboxStep(-1);
+    },
+    { passive: true }
+  );
 }
 
 function applyLocation() {
