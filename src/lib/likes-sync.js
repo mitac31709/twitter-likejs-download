@@ -96,30 +96,76 @@ function requiredBoundaryMatches(seqLen, minWanted) {
   return Math.max(2, Math.ceil(seqLen / 2));
 }
 
-/**
- * いまのいいね欄 `arr` から、前回先頭列 `boundarySeq` の切れ目を探す。
- * 完全連続一致、なければ「同じ順番で N 件」（既定は 20 件中 10 件）。途中の削除は飛ばす。
- */
-function findBoundaryCutoff(arr, boundarySeq, options = {}) {
+function inspectBoundarySearch(arr, boundarySeq, options = {}) {
   const defaults = likesDefaults();
   const a = arr.map(String);
   const seq = boundarySeq.map(String).filter(Boolean);
-  if (seq.length === 0) return null;
-
-  const exact = indexOfSubsequence(a, seq);
-  if (exact >= 0) {
-    return { cutoffIndex: exact, mode: 'exact', matchedCount: seq.length, usedSuffixFrom: 0 };
-  }
-
   const minWanted = Number.isFinite(options.minOrderedMatches)
     ? Math.max(2, options.minOrderedMatches)
     : defaults.boundaryMinMatches;
-  const minMatches = requiredBoundaryMatches(seq.length, minWanted);
+  const minMatches = seq.length ? requiredBoundaryMatches(seq.length, minWanted) : minWanted;
   const maxGap = Number.isFinite(options.maxGap) ? Math.max(1, options.maxGap) : 80;
   const maxSpan = Number.isFinite(options.maxSpan) ? Math.max(1, options.maxSpan) : 800;
 
+  const debug = {
+    arrLen: a.length,
+    seqLen: seq.length,
+    seqIds: seq.slice(),
+    minMatches,
+    maxGap,
+    maxSpan,
+    exact: false,
+    present: [],
+    missing: seq.slice(),
+    unconstrainedCount: 0,
+    unconstrained: [],
+    bestWindowCount: 0,
+    bestWindow: [],
+    gapRestarts: 0,
+    spanTrims: 0,
+    reason: 'seq_empty',
+    hit: null,
+  };
+
+  if (seq.length === 0) return { hit: null, debug };
+
+  const exact = indexOfSubsequence(a, seq);
+  if (exact >= 0) {
+    const hit = { cutoffIndex: exact, mode: 'exact', matchedCount: seq.length, usedSuffixFrom: 0 };
+    debug.exact = true;
+    debug.hit = hit;
+    debug.reason = 'exact';
+    debug.present = seq.map((id, seqIndex) => ({ id, seqIndex, arrIndex: exact + seqIndex }));
+    debug.missing = [];
+    debug.unconstrainedCount = seq.length;
+    debug.bestWindowCount = seq.length;
+    return { hit, debug };
+  }
+
+  const firstArrOf = new Map();
+  for (let i = 0; i < a.length; i++) {
+    if (!firstArrOf.has(a[i])) firstArrOf.set(a[i], i);
+  }
+  debug.present = seq
+    .map((id, seqIndex) => ({ id, seqIndex, arrIndex: firstArrOf.has(id) ? firstArrOf.get(id) : -1 }))
+    .filter((p) => p.arrIndex >= 0);
+  debug.missing = seq.filter((id) => !firstArrOf.has(id));
+
+  let uFrom = 0;
+  for (let i = 0; i < a.length; i++) {
+    for (let s = uFrom; s < seq.length; s++) {
+      if (seq[s] === a[i]) {
+        debug.unconstrained.push({ id: a[i], seqIndex: s, arrIndex: i });
+        uFrom = s + 1;
+        break;
+      }
+    }
+  }
+  debug.unconstrainedCount = debug.unconstrained.length;
+
   let window = [];
   let seqFrom = 0;
+  let best = [];
   for (let i = 0; i < a.length; i++) {
     let foundInSeq = -1;
     for (let s = seqFrom; s < seq.length; s++) {
@@ -132,9 +178,10 @@ function findBoundaryCutoff(arr, boundarySeq, options = {}) {
 
     const last = window[window.length - 1];
     if (last && i - last.arrIndex > maxGap) {
-      window = [{ arrIndex: i, seqIndex: foundInSeq }];
+      debug.gapRestarts += 1;
+      window = [{ id: a[i], arrIndex: i, seqIndex: foundInSeq }];
     } else {
-      window.push({ arrIndex: i, seqIndex: foundInSeq });
+      window.push({ id: a[i], arrIndex: i, seqIndex: foundInSeq });
     }
     seqFrom = foundInSeq + 1;
 
@@ -142,18 +189,98 @@ function findBoundaryCutoff(arr, boundarySeq, options = {}) {
       window.length >= minMatches &&
       window[window.length - 1].arrIndex - window[0].arrIndex > maxSpan
     ) {
+      debug.spanTrims += 1;
       window.shift();
     }
+    if (window.length > best.length) best = window.slice();
     if (window.length >= minMatches) {
-      return {
+      const hit = {
         cutoffIndex: window[0].arrIndex,
         mode: 'ordered',
         matchedCount: window.length,
         usedSuffixFrom: window[0].seqIndex,
       };
+      debug.hit = hit;
+      debug.bestWindow = window.slice();
+      debug.bestWindowCount = window.length;
+      debug.reason = 'ordered';
+      return { hit, debug };
     }
   }
-  return null;
+
+  debug.bestWindow = best;
+  debug.bestWindowCount = best.length;
+  if (debug.present.length < minMatches) debug.reason = 'too_few_present';
+  else if (debug.unconstrainedCount < minMatches) debug.reason = 'order_broken';
+  else if (best.length < minMatches && debug.gapRestarts > 0) debug.reason = 'gap_split';
+  else if (best.length < minMatches && debug.spanTrims > 0) debug.reason = 'span_split';
+  else debug.reason = 'below_min';
+  return { hit: null, debug };
+}
+
+function findBoundaryCutoff(arr, boundarySeq, options = {}) {
+  return inspectBoundarySearch(arr, boundarySeq, options).hit;
+}
+
+function formatIdList(ids, limit = 40) {
+  const list = (ids || []).map(String);
+  if (list.length <= limit) return list.join(' ');
+  return `${list.slice(0, limit).join(' ')} …(+${list.length - limit})`;
+}
+
+function formatBoundaryDebug(debug, { phase = 'progress' } = {}) {
+  if (!debug) return [];
+  const lines = [];
+  const reasonJa = {
+    exact: '完全連続一致',
+    ordered: '順序一致（必要件数に到達）',
+    seq_empty: 'チェックポイント列が空',
+    too_few_present: '一覧に出てくるチェックポイント ID が足りない',
+    order_broken: '出現はしているが順番が崩れている',
+    gap_split: `隣り合う一致の間隔が maxGap=${debug.maxGap} を超えて窓が切れた`,
+    span_split: `一致の広がりが maxSpan=${debug.maxSpan} を超えて窓が削られた`,
+    below_min: '必要件数に届かない',
+  };
+  lines.push(
+    `[境界debug] ${phase} 取得=${debug.arrLen} 保持=${debug.seqLen} 必要=${debug.minMatches} 出現=${debug.present.length} 順序(間隔無視)=${debug.unconstrainedCount} 最良窓=${debug.bestWindowCount} gap切=${debug.gapRestarts} span削=${debug.spanTrims}`
+  );
+  lines.push(`[境界debug] 判定: ${reasonJa[debug.reason] || debug.reason}`);
+  if (phase === 'start' || phase === 'miss' || phase === 'hit') {
+    lines.push(`[境界debug] チェックポイント: ${formatIdList(debug.seqIds)}`);
+    if (debug.missing.length) lines.push(`[境界debug] 未出現: ${formatIdList(debug.missing)}`);
+    if (debug.present.length) {
+      lines.push(
+        `[境界debug] 出現位置: ${debug.present
+          .map((p) => `${p.id}@${p.arrIndex}(seq#${p.seqIndex})`)
+          .join(' ')}`
+      );
+    }
+    if (debug.unconstrained.length) {
+      lines.push(
+        `[境界debug] 順序一致: ${debug.unconstrained
+          .map((p) => `${p.id}@${p.arrIndex}`)
+          .join(' ')}`
+      );
+    }
+    if (debug.bestWindow.length) {
+      const w = debug.bestWindow;
+      lines.push(
+        `[境界debug] 最良窓: ${w[0].arrIndex}..${w[w.length - 1].arrIndex} ${w
+          .map((p) => p.id)
+          .join(' ')}`
+      );
+    }
+    if (debug.hit) {
+      lines.push(
+        `[境界debug] 切れ目 arr[${debug.hit.cutoffIndex}] mode=${debug.hit.mode} matched=${debug.hit.matchedCount}`
+      );
+    }
+  }
+  return lines;
+}
+
+function logBoundaryDebug(debug, extra = {}) {
+  for (const line of formatBoundaryDebug(debug, extra)) logSticky(line);
 }
 
 async function resolveBoundarySequence(checkpoint) {
@@ -274,6 +401,9 @@ module.exports = {
   findTailOverlap,
   indexOfSubsequence,
   findBoundaryCutoff,
+  inspectBoundarySearch,
+  formatBoundaryDebug,
+  logBoundaryDebug,
   resolveBoundarySequence,
   printFirstRunWarning,
   buildLikeExportItems,

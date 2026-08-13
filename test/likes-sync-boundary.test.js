@@ -2,7 +2,7 @@
 
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { findBoundaryCutoff } = require('../src/lib/likes-sync');
+const { findBoundaryCutoff, inspectBoundarySearch } = require('../src/lib/likes-sync');
 
 function ids(n) {
   return Array.from({ length: n }, (_, i) => String(1000 + i));
@@ -35,6 +35,9 @@ describe('findBoundaryCutoff', () => {
     const remaining = seq.filter((_, i) => i % 2 === 0).slice(0, 9);
     const arr = ['new-a', ...remaining];
     assert.equal(findBoundaryCutoff(arr, seq), null);
+    const { debug } = inspectBoundarySearch(arr, seq);
+    assert.equal(debug.reason, 'too_few_present');
+    assert.equal(debug.present.length, 9);
   });
 
   it('for a short 5-id checkpoint, 3 in-order matches are enough', () => {

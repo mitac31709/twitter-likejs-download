@@ -32,7 +32,8 @@ const {
   saveCheckpoint,
   loadConfigForHandle,
   resolveBoundarySequence,
-  findBoundaryCutoff,
+  inspectBoundarySearch,
+  logBoundaryDebug,
   printFirstRunWarning,
   writeDiffOutputs,
   insertLikedTweets,
@@ -116,14 +117,13 @@ async function collectNewTweetIds(
       }
       return null;
     }
-    const hit = findBoundaryCutoff(acc, seq);
-    if (!hit) return null;
-    const raw = acc.slice(0, hit.cutoffIndex);
-    if (hit.mode === 'ordered') {
-      logSticky(
-        `境界判定: 同じ順番で ${hit.matchedCount} 件が合致（チェックポイント先頭から ${hit.usedSuffixFrom} 件スキップ）`
-      );
+    const { hit, debug } = inspectBoundarySearch(acc, seq);
+    if (!hit) {
+      if (scrolls === 0 || scrolls % 5 === 0) logBoundaryDebug(debug, { phase: 'progress' });
+      return null;
     }
+    logBoundaryDebug(debug, { phase: 'hit' });
+    const raw = acc.slice(0, hit.cutoffIndex);
     const orderedNew = raw.slice(0, maxToCollect);
     return {
       orderedNew,
@@ -169,7 +169,7 @@ async function collectNewTweetIds(
     const boundaryLine =
       seq.length === 0
         ? '境界: なし（取得件数の上限まで）'
-        : `境界: ${seq.length} 件の連続 ID を探索中`;
+        : `境界: ${seq.length} 件中 同じ順10件を探索中`;
     renderStatusLines([
       '── いいね差分取得（Playwright）──',
       `スクロール回数  ${scrolls} / ${capLabel}`,
@@ -187,6 +187,7 @@ async function collectNewTweetIds(
       scrolls,
     };
   }
+  if (seq.length) logBoundaryDebug(inspectBoundarySearch(acc, seq).debug, { phase: 'miss' });
   return {
     orderedNew: acc.slice(0, maxToCollect),
     foundBoundary: false,
@@ -214,6 +215,9 @@ async function main() {
     logSticky(`境界の基準: liked_tweets 先頭 ${savedTop5.length} 件`);
   } else {
     printFirstRunWarning();
+  }
+  if (savedTop5.length) {
+    logSticky(`[境界debug] ソース=${boundarySource || 'なし'} ID: ${savedTop5.join(' ')}`);
   }
 
   const maxToCollect = resolveMaxToCollect(args, boundaryTweetId);
@@ -250,7 +254,8 @@ async function main() {
 
     const scanIds = topBatch.slice(0, Math.max(40, CHECKPOINT_TOP_COUNT));
     if (savedTop5.length >= 2) {
-      const hit = findBoundaryCutoff(scanIds, savedTop5);
+      const { hit, debug } = inspectBoundarySearch(scanIds, savedTop5);
+      logBoundaryDebug(debug, { phase: hit && hit.cutoffIndex === 0 ? 'hit' : 'start' });
       if (hit && hit.cutoffIndex === 0) {
         logSticky(
           `いいね欄先頭とチェックポイント（先頭 ${CHECKPOINT_TOP_COUNT} 件のうち同じ順番で ${hit.matchedCount} 件が合致）: 新しい差分はありません。`
