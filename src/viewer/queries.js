@@ -451,6 +451,7 @@ function createViewerQueries(db) {
    */
   function orderClause(sort, { idAlias = 'lt', extra = '' } = {}) {
     const byId = (dir) => `CAST(${idAlias}.tweet_id AS INTEGER) ${dir}${extra}`;
+    const byCount = (col) => `IFNULL(t.${col}, -1) DESC, ${byId('DESC')}`;
     switch (sort) {
       case 'newest':
         return byId('DESC');
@@ -460,6 +461,20 @@ function createViewerQueries(db) {
         return `(IFNULL(trim(t.author_username), '') = '') ASC, t.author_username COLLATE NOCASE ASC, ${byId('DESC')}`;
       case 'fetched':
         return `t.fetched_at DESC, ${byId('DESC')}`;
+      case 'likes':
+      case 'likes_desc':
+      case 'favorite_count':
+        return byCount('favorite_count');
+      case 'retweets':
+      case 'retweet_count':
+        return byCount('retweet_count');
+      case 'replies':
+      case 'reply_count':
+        return byCount('reply_count');
+      case 'views':
+      case 'view_count':
+        return byCount('view_count');
+      case 'liked':
       default:
         return `IFNULL(lt.sort_order, 999999999) ASC${extra}`;
     }
@@ -503,6 +518,10 @@ function createViewerQueries(db) {
            t.created_at,
            t.fetched_at,
            t.has_media,
+           t.favorite_count,
+           t.retweet_count,
+           t.reply_count,
+           t.view_count,
            ts.status,
            te.error_type,
            te.retry_count,
@@ -719,6 +738,10 @@ function createViewerQueries(db) {
            ${followingCol},
            t.text,
            t.created_at,
+           t.favorite_count,
+           t.retweet_count,
+           t.reply_count,
+           t.view_count,
            ts.status
          ${fromSql}
          ORDER BY ${orderClause(filters.sort, { idAlias: 'm', extra: ', m.position ASC' })}

@@ -1,6 +1,6 @@
 'use strict';
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const DDL = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -112,6 +112,38 @@ function migrateToV2(db) {
   `);
 }
 
+function migrateToV3(db) {
+  const cols = [
+    ['favorite_count', 'INTEGER'],
+    ['retweet_count', 'INTEGER'],
+    ['reply_count', 'INTEGER'],
+    ['view_count', 'INTEGER'],
+  ];
+  for (const [name, type] of cols) {
+    if (!tableHasColumn(db, 'tweets', name)) {
+      db.exec(`ALTER TABLE tweets ADD COLUMN ${name} ${type}`);
+    }
+  }
+  db.exec(`
+    UPDATE tweets SET
+      favorite_count = CAST(json_extract(details_json, '$.statistics.favoriteCount') AS INTEGER),
+      retweet_count = CAST(json_extract(details_json, '$.statistics.retweetCount') AS INTEGER),
+      reply_count = CAST(json_extract(details_json, '$.statistics.replieCount') AS INTEGER),
+      view_count = CAST(json_extract(details_json, '$.statistics.viewCount') AS INTEGER)
+    WHERE details_json IS NOT NULL
+      AND (
+        favorite_count IS NULL
+        OR retweet_count IS NULL
+        OR reply_count IS NULL
+        OR view_count IS NULL
+      );
+    CREATE INDEX IF NOT EXISTS idx_tweets_favorite_count ON tweets(favorite_count);
+    CREATE INDEX IF NOT EXISTS idx_tweets_retweet_count ON tweets(retweet_count);
+    CREATE INDEX IF NOT EXISTS idx_tweets_reply_count ON tweets(reply_count);
+    CREATE INDEX IF NOT EXISTS idx_tweets_view_count ON tweets(view_count);
+  `);
+}
+
 function runMigrations(db) {
   db.exec(DDL);
   let version = currentVersion(db);
@@ -122,9 +154,16 @@ function runMigrations(db) {
   if (version < 2) {
     migrateToV2(db);
     db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (2)').run();
+    version = 2;
   } else {
     // Idempotent ensure for DBs that already claim v2 but were partially migrated.
     migrateToV2(db);
+  }
+  if (version < 3) {
+    migrateToV3(db);
+    db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (3)').run();
+  } else {
+    migrateToV3(db);
   }
 }
 

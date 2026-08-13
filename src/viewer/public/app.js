@@ -377,6 +377,22 @@ function avatarHtml(name, username) {
   return `<div class="avatar" aria-hidden="true">${esc(initial)}</div>`;
 }
 
+function fmtCount(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v < 0) return '';
+  return v.toLocaleString();
+}
+
+function engagementMeta(t) {
+  const parts = [];
+  if (t.favorite_count != null) parts.push(`♥ ${fmtCount(t.favorite_count)}`);
+  if (t.retweet_count != null) parts.push(`RT ${fmtCount(t.retweet_count)}`);
+  if (t.reply_count != null) parts.push(`返信 ${fmtCount(t.reply_count)}`);
+  if (t.view_count != null) parts.push(`表示 ${fmtCount(t.view_count)}`);
+  if (!parts.length) return '';
+  return `<span class="eng">${parts.map((p) => esc(p)).join(' · ')}</span>`;
+}
+
 function feedCardHtml(t) {
   const sel = t.tweet_id === state.selectedId ? ' is-selected' : '';
   const missing = !t.author_username && !t.text && !t.has_media;
@@ -398,6 +414,7 @@ function feedCardHtml(t) {
         name
       )}</span><span>${esc(user)}</span></button>`
     : `<div class="who">${esc(name)}<span>${esc(user)}</span></div>`;
+  const stats = engagementMeta(t);
   return `<article class="card${sel}" data-id="${esc(t.tweet_id)}">
         ${avatarHtml(t.author_name, t.author_username)}
         <div class="card-main">
@@ -405,7 +422,7 @@ function feedCardHtml(t) {
             ${who}
             <div class="meta">${followBadge(t.is_following)}${statusBadge(t.status, t.error_type)}<span>${esc(
               fmtDate(t.created_at)
-            )}</span></div>
+            )}</span>${stats}</div>
           </div>
           <div class="text">${esc(t.text || '')}</div>
           ${mediaGrid(t.files, t.tweet_id, t.author_username)}

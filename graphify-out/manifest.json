@@ -70,8 +70,8 @@
     "semantic_hash": ""
   },
   "src/lib/migrations.js": {
-    "mtime": 1786597120.3556337,
-    "ast_hash": "290d36542b32a7e140a80436246159e4",
+    "mtime": 1786599203.7629344,
+    "ast_hash": "4982904ea954cfbc0821a44cb022809a",
     "semantic_hash": ""
   },
   "src/lib/paths.js": {
@@ -110,8 +110,8 @@
     "semantic_hash": ""
   },
   "src/lib/repositories/tweets.js": {
-    "mtime": 1786596904.1363072,
-    "ast_hash": "cc6f25eda1d8c6fe12fb3dff21efb534",
+    "mtime": 1786599203.9272585,
+    "ast_hash": "ef984ed18691ae9e8785a90d91db1a25",
     "semantic_hash": ""
   },
   "src/lib/status-panel.js": {
@@ -280,13 +280,13 @@
     "semantic_hash": ""
   },
   "src/viewer/public/app.js": {
-    "mtime": 1786598966.0547583,
-    "ast_hash": "ddabb14c83089625c93cca4473946c61",
+    "mtime": 1786599230.3091345,
+    "ast_hash": "2dbb0ec8cd0c19c31cfbebf1b21f5926",
     "semantic_hash": ""
   },
   "src/viewer/queries.js": {
-    "mtime": 1786598664.5626173,
-    "ast_hash": "7742fe78db74bd2c66dcbe4103525284",
+    "mtime": 1786599227.8369093,
+    "ast_hash": "c1536272433b7e04dd58828a563a67c9",
     "semantic_hash": ""
   },
   "src/viewer/server.js": {
@@ -300,13 +300,13 @@
     "semantic_hash": ""
   },
   "test/viewer.test.js": {
-    "mtime": 1786598765.5712154,
-    "ast_hash": "f2385beabc6425ee902d7394f5930033",
+    "mtime": 1786599238.6990674,
+    "ast_hash": "3bac30daf2dbcec2fd781487801d676e",
     "semantic_hash": ""
   },
   "src/viewer/public/index.html": {
-    "mtime": 1786598680.1548057,
-    "ast_hash": "b5fab9b6f2b07f2a95268a5d52822e23",
+    "mtime": 1786599181.600811,
+    "ast_hash": "3a22f4f6f8e132d4a25d8e543f92be16",
     "semantic_hash": ""
   },
   "src/cli/import-archive.js": {

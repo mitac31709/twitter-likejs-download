@@ -3,6 +3,22 @@
 const { getDb } = require('../db');
 const { extractAuthorId } = require('../author-id');
 
+function toCount(value) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : null;
+}
+
+function engagementCounts(record) {
+  const s = record && record.statistics ? record.statistics : {};
+  return {
+    favorite_count: toCount(s.favoriteCount ?? s.likes),
+    retweet_count: toCount(s.retweetCount ?? s.retweets),
+    reply_count: toCount(s.replieCount ?? s.replyCount ?? s.replies),
+    view_count: toCount(s.viewCount ?? s.views),
+  };
+}
+
 function createTweetsRepo(dbFactory = getDb) {
   function db() {
     return typeof dbFactory === 'function' ? dbFactory() : dbFactory;
@@ -13,10 +29,14 @@ function createTweetsRepo(dbFactory = getDb) {
     const now = new Date().toISOString();
     const hasMedia = Array.isArray(record.media) && record.media.length > 0 ? 1 : 0;
     const authorId = extractAuthorId(record.author);
+    const counts = engagementCounts(record);
     conn
       .prepare(
-        `INSERT INTO tweets (tweet_id, author_username, author_name, author_id, text, created_at, fetched_at, has_media, details_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO tweets (
+           tweet_id, author_username, author_name, author_id, text, created_at, fetched_at, has_media,
+           favorite_count, retweet_count, reply_count, view_count, details_json
+         )
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(tweet_id) DO UPDATE SET
            author_username = excluded.author_username,
            author_name = excluded.author_name,
@@ -25,6 +45,10 @@ function createTweetsRepo(dbFactory = getDb) {
            created_at = excluded.created_at,
            fetched_at = excluded.fetched_at,
            has_media = excluded.has_media,
+           favorite_count = excluded.favorite_count,
+           retweet_count = excluded.retweet_count,
+           reply_count = excluded.reply_count,
+           view_count = excluded.view_count,
            details_json = excluded.details_json`
       )
       .run(
@@ -36,6 +60,10 @@ function createTweetsRepo(dbFactory = getDb) {
         record.createdAt || null,
         now,
         hasMedia,
+        counts.favorite_count,
+        counts.retweet_count,
+        counts.reply_count,
+        counts.view_count,
         JSON.stringify(record)
       );
 
@@ -83,4 +111,5 @@ function createTweetsRepo(dbFactory = getDb) {
 module.exports = {
   ...createTweetsRepo(),
   createTweetsRepo,
+  engagementCounts,
 };

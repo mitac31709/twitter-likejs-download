@@ -34,12 +34,9 @@
   "32": "capture-likes-api-spec-playwright.js",
   "33": "package.json",
   "34": "download-tweets.js",
-  "35": "error-utils.js",
   "36": "migrations.js",
   "37": "paths.js",
   "38": "dotenv",
-  "39": "runtime-context.test.js",
-  "40": "check-success-fail.js",
   "41": "like-js.js",
   "42": "db-migrate.js"
 }

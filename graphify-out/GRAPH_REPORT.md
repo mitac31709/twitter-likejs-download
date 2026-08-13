@@ -1,16 +1,16 @@
 # Graph Report - twitter-likejs-download  (2026-08-13)
 
 ## Corpus Check
-- 66 files · ~40,589 words
+- 66 files · ~41,069 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 780 nodes · 1543 edges · 43 communities (42 shown, 1 thin omitted)
-- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 129 edges (avg confidence: 0.55)
+- 785 nodes · 1555 edges · 40 communities (39 shown, 1 thin omitted)
+- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 130 edges (avg confidence: 0.55)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e3cd9fb7`
+- Built from commit: `a3477938`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -45,12 +45,9 @@
 - capture-likes-api-spec-playwright.js
 - package.json
 - download-tweets.js
-- error-utils.js
 - migrations.js
 - paths.js
 - dotenv
-- runtime-context.test.js
-- check-success-fail.js
 - like-js.js
 - db-migrate.js
 
@@ -64,7 +61,7 @@
 7. `createViewerServer()` - 23 edges
 8. `ErrorManager` - 21 edges
 9. `main()` - 19 edges
-10. `esc()` - 18 edges
+10. `esc()` - 19 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `loadConfig()` --calls--> `getPipelineConfig()`  [EXTRACTED]
@@ -73,19 +70,19 @@
   src/lib/likes-sync.js → src/lib/config.js
 - `createStateStore()` --indirect_call--> `determineErrorType()`  [INFERRED]
   src/lib/state-store.js → src/lib/error-types.js
+- `createLikedTweetsRepo()` --indirect_call--> `insertLikedTweets()`  [INFERRED]
+  src/lib/repositories/liked-tweets.js → src/lib/likes-sync.js
 - `downloadTweet()` --calls--> `toTweetDataJson()`  [EXTRACTED]
   user-analysis/redownload-status-only.js → src/lib/twitter/normalize.js
-- `createViewerQueries()` --indirect_call--> `listErrors()`  [INFERRED]
-  src/viewer/queries.js → src/tools/error-utils.js
 
 ## Import Cycles
 - None detected.
 
-## Communities (43 total, 1 thin omitted)
+## Communities (40 total, 1 thin omitted)
 
 ### Community 0 - "fetch-likes-api-direct.js"
 Cohesion: 0.06
-Nodes (81): buildLikeExportItems(), CHECKPOINT_TOP_COUNT(), checkpointRepo, DEFAULT_FIRST_RUN_CAP(), findBoundaryCutoff(), findTailOverlap(), fs, getTopLikedTweetIds() (+73 more)
+Nodes (78): buildLikeExportItems(), CHECKPOINT_TOP_COUNT(), checkpointRepo, DEFAULT_FIRST_RUN_CAP(), findBoundaryCutoff(), findTailOverlap(), fs, { getXHandle, readRettiwtApiKey, resolveConfig, ensureEnvLoaded } (+70 more)
 
 ### Community 1 - "config.js"
 Cohesion: 0.06
@@ -117,12 +114,12 @@ Nodes (76): assertSafeFilename(), assertSafeTweetId(), extOf(), filenameFromUrl(
 
 ### Community 8 - "import-archive.js"
 Cohesion: 0.08
-Nodes (34): backfillAuthorIds(), { createAppContext }, {
+Nodes (36): backfillAuthorIds(), { createAppContext }, {
   discoverArchiveDir,
   findArchiveDataDir,
   loadYtdAccountIds,
   loadYtdFirstObject,
-}, { extractAuthorIdFromDetailsJson }, fs, importArchive(), main(), path (+26 more)
+}, { extractAuthorIdFromDetailsJson }, fs, importArchive(), main(), path (+28 more)
 
 ### Community 9 - "dependencies"
 Cohesion: 0.12
@@ -133,8 +130,8 @@ Cohesion: 0.16
 Nodes (17): addExifToImage(), createExifData(), { ensureEnvLoaded, resolveConfig }, EXIF_SUPPORTED_EXTENSIONS, fs, getTweetIds(), IMAGE_EXTENSIONS, isImageFile() (+9 more)
 
 ### Community 11 - "db.js"
-Cohesion: 0.16
-Nodes (11): closeDb(), Database, { ensureEnvLoaded, resolveConfig }, fs, getDb(), path, { runMigrations }, setDb() (+3 more)
+Cohesion: 0.15
+Nodes (12): closeDb(), Database, { ensureEnvLoaded, resolveConfig }, fs, getDb(), path, { runMigrations }, setDb() (+4 more)
 
 ### Community 12 - "Following List Generation"
 Cohesion: 0.13
@@ -153,8 +150,8 @@ Cohesion: 0.18
 Nodes (10): DOWNLOADS_DIR, fs, FULL_TWEET_KEYS, LIGHT_TWEET_KEYS, path, STATUS_ONLY_KEYS, STATUS_ONLY_OUTPUT_FILE, statusOnlyTweetIds (+2 more)
 
 ### Community 16 - "state-store.js"
-Cohesion: 0.16
-Nodes (11): createMediaRepo(), { getDb }, createTweetStatusRepo(), { getDb }, { createCheckpointRepo }, { createLikedTweetsRepo }, { createMediaRepo }, { createTweetErrorsRepo } (+3 more)
+Cohesion: 0.14
+Nodes (13): getTopLikedTweetIds(), createLikedTweetsRepo(), createMediaRepo(), { getDb }, createTweetStatusRepo(), { getDb }, { createCheckpointRepo }, { createLikedTweetsRepo } (+5 more)
 
 ### Community 17 - "config.test.js"
 Cohesion: 0.29
@@ -169,16 +166,16 @@ Cohesion: 0.25
 Nodes (7): DOWNLOADS_DIR, fs, OUTPUT_FILE, path, sorted, tweetDirs, userData
 
 ### Community 21 - "app.js"
-Cohesion: 0.09
-Nodes (67): api(), appendNewItems(), applyGallerySize(), applyImageFit(), applyLocation(), applyTheme(), authorCardHtml(), avatarHtml() (+59 more)
+Cohesion: 0.08
+Nodes (69): api(), appendNewItems(), applyGallerySize(), applyImageFit(), applyLocation(), applyTheme(), authorCardHtml(), avatarHtml() (+61 more)
 
 ### Community 22 - "error-manager.js"
 Cohesion: 0.21
 Nodes (11): { createStateStore }, { ERROR_TYPES, determineErrorType }, { getDb }, collectErrorText(), determineErrorType(), ERROR_TYPES, formatErrorListItem(), inferClassifyContext() (+3 more)
 
 ### Community 24 - "app-context.js"
-Cohesion: 0.18
-Nodes (13): { createAppContext }, main(), tryProvider(), createAppContext(), { createMediaDownloader }, { createStateStore }, { createStatusPanel }, { createTwitterClient } (+5 more)
+Cohesion: 0.06
+Nodes (44): { createAppContext }, main(), tryProvider(), createAppContext(), { createMediaDownloader }, { createStateStore }, { createStatusPanel }, { createTwitterClient } (+36 more)
 
 ### Community 28 - "state-store.test.js"
 Cohesion: 0.22
@@ -208,25 +205,13 @@ Nodes (9): author, description, engines, node, keywords, license, name, type (+1
 Cohesion: 0.20
 Nodes (13): toTweetDataJson(), { createAppContext }, downloadTweet(), { ERROR_TYPES, determineErrorType }, formatErrorOutput(), fs, getPendingTweetIds(), loadPlaywrightDiffTweetIds() (+5 more)
 
-### Community 35 - "error-utils.js"
-Cohesion: 0.26
-Nodes (12): args, clearAllErrors(), clearError(), { createAppContext }, { ERROR_TYPES }, listErrors(), main(), printReclassifyResult() (+4 more)
-
 ### Community 36 - "migrations.js"
-Cohesion: 0.70
-Nodes (4): currentVersion(), migrateToV2(), runMigrations(), tableHasColumn()
+Cohesion: 0.67
+Nodes (5): currentVersion(), migrateToV2(), migrateToV3(), runMigrations(), tableHasColumn()
 
 ### Community 37 - "paths.js"
 Cohesion: 0.50
 Nodes (3): path, paths, ROOT
-
-### Community 39 - "runtime-context.test.js"
-Cohesion: 0.18
-Nodes (10): createStatusPanel(), _default, assert, { createAppContext }, { createMediaDownloader }, { createStatusPanel }, { describe, it, beforeEach, afterEach }, fs (+2 more)
-
-### Community 40 - "check-success-fail.js"
-Cohesion: 0.22
-Nodes (9): processBatch(), { renderStatusLines, clearStatusPanel }, { createAppContext }, { ERROR_TYPES }, fs, { logSticky, clearStatusPanel }, main(), path (+1 more)
 
 ### Community 41 - "like-js.js"
 Cohesion: 0.33
@@ -246,8 +231,8 @@ _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `resolveConfig()` connect `config.js` to `fetch-likes-api-direct.js`, `capture-likes-api-spec-playwright.js`, `server.js`, `add-exif-to-images.js`, `db.js`, `app-context.js`?**
   _High betweenness centrality (0.067) - this node is a cross-community bridge._
-- **Why does `createAppContext()` connect `app-context.js` to `fetch-likes-api-direct.js`, `config.js`, `download-tweets.js`, `media-download.js`, `error-utils.js`, `runtime-context.test.js`, `import-archive.js`, `check-success-fail.js`, `db-migrate.js`, `db.js`, `createStateStore`, `scraper-provider.js`, `media-check-and-download.js`?**
-  _High betweenness centrality (0.058) - this node is a cross-community bridge._
+- **Why does `createAppContext()` connect `app-context.js` to `fetch-likes-api-direct.js`, `config.js`, `download-tweets.js`, `media-download.js`, `import-archive.js`, `db-migrate.js`, `db.js`, `createStateStore`, `scraper-provider.js`, `media-check-and-download.js`?**
+  _High betweenness centrality (0.057) - this node is a cross-community bridge._
 - **Why does `ensureEnvLoaded()` connect `config.js` to `fetch-likes-api-direct.js`, `capture-likes-api-spec-playwright.js`, `server.js`, `add-exif-to-images.js`, `db.js`?**
   _High betweenness centrality (0.032) - this node is a cross-community bridge._
 - **Are the 9 inferred relationships involving `createStateStore()` (e.g. with `state-store.js` and `.addError()`) actually correct?**
@@ -255,6 +240,6 @@ _Questions this graph is uniquely positioned to answer:_
 - **What connects `name`, `version`, `description` to the rest of the system?**
   _332 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `fetch-likes-api-direct.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.0560875512995896 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05962059620596206 - nodes in this community are weakly interconnected._
 - **Should `config.js` be split into smaller, more focused modules?**
   _Cohesion score 0.062003968253968256 - nodes in this community are weakly interconnected._

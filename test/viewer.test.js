@@ -149,6 +149,42 @@ describe('viewer queries', () => {
     assert.deepEqual(mediaOldest, ['10', '20']);
   });
 
+  it('sorts by favorite / retweet / reply / view counts', () => {
+    state.tweets.saveTweetRecord({
+      id: '100',
+      createdAt: '2024-06-01T12:00:00.000Z',
+      description: 'hello cat photo',
+      author: { username: 'alice', name: 'Alice' },
+      media: [{ type: 'photo', image: 'https://pbs.twimg.com/media/AAA.jpg' }],
+      statistics: { favoriteCount: 10, retweetCount: 5, replieCount: 1, viewCount: 100 },
+    });
+    state.tweets.saveTweetRecord({
+      id: '200',
+      createdAt: '2024-05-01T12:00:00.000Z',
+      description: 'no pictures here',
+      author: { username: 'bob', name: 'Bob' },
+      media: [],
+      statistics: { favoriteCount: 50, retweetCount: 1, replieCount: 9, viewCount: 20 },
+    });
+    assert.deepEqual(
+      queries.listTweets({ sort: 'likes' }).items.map((t) => t.tweet_id),
+      ['200', '100']
+    );
+    assert.equal(queries.listTweets({ sort: 'likes' }).items[0].favorite_count, 50);
+    assert.deepEqual(
+      queries.listTweets({ sort: 'retweets' }).items.map((t) => t.tweet_id),
+      ['100', '200']
+    );
+    assert.deepEqual(
+      queries.listTweets({ sort: 'replies' }).items.map((t) => t.tweet_id),
+      ['200', '100']
+    );
+    assert.deepEqual(
+      queries.listTweets({ sort: 'views' }).items.map((t) => t.tweet_id),
+      ['100', '200']
+    );
+  });
+
   it('returns tweet detail with parsed JSON and media items', () => {
     const tweet = queries.getTweet('100');
     assert.equal(tweet.author_username, 'alice');
