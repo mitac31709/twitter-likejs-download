@@ -18,7 +18,7 @@ const paths = require('../lib/paths');
  */
 
 const fs = require('fs-extra');
-const { resolveConfig, ensureEnvLoaded } = require('../lib/config');
+const { resolveConfig, ensureEnvLoaded, readCookieFromEnv } = require('../lib/config');
 const { renderStatusLines, markStatusDirty, resetStatusPanel, clearStatusPanel, logSticky } = require('../lib/status-panel');
 const {
   loadConfigForHandle,
@@ -38,7 +38,7 @@ const {
 
 ensureEnvLoaded();
 const _cfg = resolveConfig();
-const LIKES_QUERY_ID = 'dAwC0Opu_5uUEe0ydVz7xw';
+const LIKES_QUERY_ID = 'JR2gceKucIKcVNB_9JkhsA';
 const LIKES_SPEC_PATH = _cfg.paths.likesApiSpec || paths.LIKES_API_SPEC;
 const DEFAULT_COUNT = 40;
 const MAX_COUNT = 100;
@@ -46,18 +46,19 @@ const DEFAULT_DELAY_MS = _cfg.likes.defaultRequestDelayMs;
 const MAX_API_PAGES = _cfg.likes.maxLikePages;
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36';
-const PUBLIC_BEARER = 'AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5q4C3YAAAAAAAAAAJz7R8G7N7f7M0sHdzMZfK4qfPw=';
+// X ウェブクライアントと同じ公開 Bearer（rettiwt-api AuthCredential と同一。%3D は意図的）
+const PUBLIC_BEARER =
+  'AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA';
 const DEFAULT_MAX_RETRIES = 60;
 const DEFAULT_RETRY_AFTER_MS = 3000;
 const MAX_RETRY_AFTER_MS = 10 * 60 * 1000;
 
 const DEFAULT_FEATURES = {
   rweb_video_screen_enabled: false,
-  rweb_cashtags_enabled: true,
   profile_label_improvements_pcf_label_in_post_enabled: true,
   responsive_web_profile_redirect_enabled: false,
-  rweb_tipjar_consumption_enabled: false,
-  verified_phone_label_enabled: false,
+  rweb_tipjar_consumption_enabled: true,
+  verified_phone_label_enabled: true,
   creator_subscriptions_tweet_preview_api_enabled: true,
   responsive_web_graphql_timeline_navigation_enabled: true,
   responsive_web_graphql_skip_user_profile_image_extensions_enabled: false,
@@ -68,26 +69,24 @@ const DEFAULT_FEATURES = {
   responsive_web_grok_analyze_post_followups_enabled: true,
   responsive_web_jetfuel_frame: true,
   responsive_web_grok_share_attachment_enabled: true,
-  responsive_web_grok_annotations_enabled: true,
   articles_preview_enabled: true,
   responsive_web_edit_tweet_api_enabled: true,
   graphql_is_translatable_rweb_tweet_is_translatable_enabled: true,
   view_counts_everywhere_api_enabled: true,
   longform_notetweets_consumption_enabled: true,
   responsive_web_twitter_article_tweet_consumption_enabled: true,
-  content_disclosure_indicator_enabled: true,
-  content_disclosure_ai_generated_indicator_enabled: true,
-  responsive_web_grok_show_grok_translated_post: true,
+  tweet_awards_web_tipping_enabled: false,
+  responsive_web_grok_show_grok_translated_post: false,
   responsive_web_grok_analysis_button_from_backend: true,
-  post_ctas_fetch_enabled: false,
+  creator_subscriptions_quote_tweet_preview_enabled: false,
   freedom_of_speech_not_reach_fetch_enabled: true,
   standardized_nudges_misinfo: true,
   tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled: true,
   longform_notetweets_rich_text_read_enabled: true,
-  longform_notetweets_inline_media_enabled: false,
+  longform_notetweets_inline_media_enabled: true,
   responsive_web_grok_image_annotation_enabled: true,
   responsive_web_grok_imagine_annotation_enabled: true,
-  responsive_web_grok_community_note_auto_translation_is_enabled: true,
+  responsive_web_grok_community_note_auto_translation_is_enabled: false,
   responsive_web_enhance_cards_enabled: false,
 };
 
@@ -351,7 +350,8 @@ async function fetchLikesPage({
     includePromotedContent: false,
     withClientEventToken: false,
     withBirdwatchNotes: false,
-    withVoice: true,
+    withVoice: false,
+    withV2Timeline: false,
   };
 
   const qs = new URLSearchParams({
@@ -391,7 +391,7 @@ async function fetchLikesPage({
       const body = await res.text();
       const hint =
         res.status === 401
-          ? '\n認証に失敗しました。API キーの再生成を試してください: npm run likes:export-rettiwt-key'
+          ? '\n認証に失敗しました。公開 Bearer と Cookie の組み合わせを確認してください。\n  npm run auth:cookie:rettiwt\n  それでも失敗するなら仕様を取り直してください: npm run likes:capture-spec'
           : res.status === 429
             ? '\nレート制限に到達しました。--delay-ms を増やすか、時間を空けて再実行してください。'
           : '';
@@ -534,6 +534,10 @@ async function main() {
   const apiKey = await loadRettiwtApiKey(raw);
   const spec = await loadLikesApiSpec();
   const cookies = decodeApiKeyToCookies(apiKey);
+  const fileCookies = parseCookieRecord(readCookieFromEnv() || '');
+  for (const [k, v] of Object.entries(fileCookies)) {
+    if (v && !cookies[k]) cookies[k] = normalizeCookieValue(v);
+  }
   const userId = inferUserId(cookies, args.userId);
   const cookieHeader = buildCookieHeader(cookies);
   const maxToCollect = resolveMaxToCollect(args, boundaryTweetId);
