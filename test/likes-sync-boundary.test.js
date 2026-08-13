@@ -59,4 +59,28 @@ describe('findBoundaryCutoff', () => {
     assert.equal(hit.cutoffIndex, 91);
     assert.equal(hit.matchedCount, 10);
   });
+
+  it('matches when timeline order is the reverse of the checkpoint sequence', () => {
+    const seq = ids(20);
+    const arr = ['new-a', 'new-b', ...seq.slice().reverse()];
+    const hit = findBoundaryCutoff(arr, seq);
+    assert.ok(hit);
+    assert.equal(hit.mode, 'exact_reverse');
+    assert.equal(hit.direction, 'reverse');
+    assert.equal(hit.cutoffIndex, 2);
+    assert.equal(hit.matchedCount, 20);
+  });
+
+  it('accepts 10 of 20 in reverse order with deletions', () => {
+    const seq = ids(20);
+    const remaining = seq.filter((_, i) => i % 2 === 0).reverse();
+    assert.equal(remaining.length, 10);
+    const arr = ['new-a', 'new-b', ...remaining];
+    const hit = findBoundaryCutoff(arr, seq);
+    assert.ok(hit);
+    assert.equal(hit.mode, 'ordered_reverse');
+    assert.equal(hit.direction, 'reverse');
+    assert.equal(hit.cutoffIndex, 2);
+    assert.equal(hit.matchedCount, 10);
+  });
 });

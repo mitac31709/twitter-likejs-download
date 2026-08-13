@@ -96,7 +96,7 @@ function requiredBoundaryMatches(seqLen, minWanted) {
   return Math.max(2, Math.ceil(seqLen / 2));
 }
 
-function inspectBoundarySearch(arr, boundarySeq, options = {}) {
+function inspectBoundarySearchOne(arr, boundarySeq, options = {}) {
   const defaults = likesDefaults();
   const a = arr.map(String);
   const seq = boundarySeq.map(String).filter(Boolean);
@@ -125,13 +125,20 @@ function inspectBoundarySearch(arr, boundarySeq, options = {}) {
     spanTrims: 0,
     reason: 'seq_empty',
     hit: null,
+    direction: options.direction || 'forward',
   };
 
   if (seq.length === 0) return { hit: null, debug };
 
   const exact = indexOfSubsequence(a, seq);
   if (exact >= 0) {
-    const hit = { cutoffIndex: exact, mode: 'exact', matchedCount: seq.length, usedSuffixFrom: 0 };
+    const hit = {
+      cutoffIndex: exact,
+      mode: 'exact',
+      matchedCount: seq.length,
+      usedSuffixFrom: 0,
+      direction: debug.direction,
+    };
     debug.exact = true;
     debug.hit = hit;
     debug.reason = 'exact';
@@ -199,6 +206,7 @@ function inspectBoundarySearch(arr, boundarySeq, options = {}) {
         mode: 'ordered',
         matchedCount: window.length,
         usedSuffixFrom: window[0].seqIndex,
+        direction: debug.direction,
       };
       debug.hit = hit;
       debug.bestWindow = window.slice();
@@ -218,6 +226,53 @@ function inspectBoundarySearch(arr, boundarySeq, options = {}) {
   return { hit: null, debug };
 }
 
+/**
+ * 正順でダメなら逆順でも照合する。
+ * DB の sort_order がいいね欄と逆向きのときに、出現=多 / 順序一致=1 になりがち。
+ */
+function inspectBoundarySearch(arr, boundarySeq, options = {}) {
+  const forwardIds = (boundarySeq || []).map(String).filter(Boolean);
+  const forward = inspectBoundarySearchOne(arr, forwardIds, { ...options, direction: 'forward' });
+  if (forward.hit) return forward;
+
+  if (forwardIds.length < 2) return forward;
+
+  const reverse = inspectBoundarySearchOne(arr, forwardIds.slice().reverse(), {
+    ...options,
+    direction: 'reverse',
+  });
+  reverse.debug.seqIdsOriginal = forwardIds;
+  reverse.debug.otherDirection = {
+    direction: 'forward',
+    reason: forward.debug.reason,
+    unconstrainedCount: forward.debug.unconstrainedCount,
+    bestWindowCount: forward.debug.bestWindowCount,
+  };
+  if (reverse.hit) {
+    if (reverse.hit.mode === 'exact') reverse.hit.mode = 'exact_reverse';
+    else reverse.hit.mode = 'ordered_reverse';
+    if (reverse.debug.reason === 'exact') reverse.debug.reason = 'exact_reverse';
+    else if (reverse.debug.reason === 'ordered') reverse.debug.reason = 'ordered_reverse';
+    return reverse;
+  }
+
+  forward.debug.otherDirection = {
+    direction: 'reverse',
+    reason: reverse.debug.reason,
+    unconstrainedCount: reverse.debug.unconstrainedCount,
+    bestWindowCount: reverse.debug.bestWindowCount,
+  };
+  // 診断用: 逆順のほうが進んでいるならそちらを主表示にする
+  if (
+    reverse.debug.unconstrainedCount > forward.debug.unconstrainedCount ||
+    reverse.debug.bestWindowCount > forward.debug.bestWindowCount
+  ) {
+    reverse.debug.seqIdsOriginal = forwardIds;
+    return reverse;
+  }
+  return forward;
+}
+
 function findBoundaryCutoff(arr, boundarySeq, options = {}) {
   return inspectBoundarySearch(arr, boundarySeq, options).hit;
 }
@@ -232,8 +287,10 @@ function formatBoundaryDebug(debug, { phase = 'progress' } = {}) {
   if (!debug) return [];
   const lines = [];
   const reasonJa = {
-    exact: '完全連続一致',
-    ordered: '順序一致（必要件数に到達）',
+    exact: '完全連続一致（正順）',
+    exact_reverse: '完全連続一致（逆順）',
+    ordered: '順序一致（正順・必要件数に到達）',
+    ordered_reverse: '順序一致（逆順・必要件数に到達）',
     seq_empty: 'チェックポイント列が空',
     too_few_present: '一覧に出てくるチェックポイント ID が足りない',
     order_broken: '出現はしているが順番が崩れている',
@@ -241,12 +298,23 @@ function formatBoundaryDebug(debug, { phase = 'progress' } = {}) {
     span_split: `一致の広がりが maxSpan=${debug.maxSpan} を超えて窓が削られた`,
     below_min: '必要件数に届かない',
   };
+  const dir = debug.direction === 'reverse' ? '逆順' : '正順';
   lines.push(
-    `[境界debug] ${phase} 取得=${debug.arrLen} 保持=${debug.seqLen} 必要=${debug.minMatches} 出現=${debug.present.length} 順序(間隔無視)=${debug.unconstrainedCount} 最良窓=${debug.bestWindowCount} gap切=${debug.gapRestarts} span削=${debug.spanTrims}`
+    `[境界debug] ${phase} 向き=${dir} 取得=${debug.arrLen} 保持=${debug.seqLen} 必要=${debug.minMatches} 出現=${debug.present.length} 順序(間隔無視)=${debug.unconstrainedCount} 最良窓=${debug.bestWindowCount} gap切=${debug.gapRestarts} span削=${debug.spanTrims}`
   );
   lines.push(`[境界debug] 判定: ${reasonJa[debug.reason] || debug.reason}`);
+  if (debug.otherDirection) {
+    const od = debug.otherDirection;
+    lines.push(
+      `[境界debug] 他方向(${od.direction === 'reverse' ? '逆順' : '正順'}): 順序=${od.unconstrainedCount} 最良窓=${od.bestWindowCount} 判定=${reasonJa[od.reason] || od.reason}`
+    );
+  }
   if (phase === 'start' || phase === 'miss' || phase === 'hit') {
-    lines.push(`[境界debug] チェックポイント: ${formatIdList(debug.seqIds)}`);
+    const shown = debug.seqIdsOriginal || debug.seqIds;
+    lines.push(`[境界debug] チェックポイント: ${formatIdList(shown)}`);
+    if (debug.direction === 'reverse') {
+      lines.push(`[境界debug] 照合列(逆順): ${formatIdList(debug.seqIds)}`);
+    }
     if (debug.missing.length) lines.push(`[境界debug] 未出現: ${formatIdList(debug.missing)}`);
     if (debug.present.length) {
       lines.push(
