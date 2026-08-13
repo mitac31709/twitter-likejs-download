@@ -5,6 +5,7 @@ const paths = require('./paths');
 const { getXHandle, readRettiwtApiKey, resolveConfig, ensureEnvLoaded } = require('./config');
 const likedRepo = require('./repositories/liked-tweets');
 const checkpointRepo = require('./repositories/checkpoint');
+const { logSticky } = require('./status-panel');
 
 function likesDefaults() {
   ensureEnvLoaded();
@@ -172,24 +173,19 @@ async function resolveBoundarySequence(checkpoint) {
 function printFirstRunWarning(options = {}) {
   const viaApi = options.viaApi === true;
   const { firstRunCap } = likesDefaults();
-  console.log('');
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  console.log('【重要】初回・チェックポイントなしの実行について');
-  console.log('');
+  logSticky('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  logSticky('【重要】初回・チェックポイントなしの実行について');
   if (viaApi) {
-    console.log('  API で大量のいいねを一括取得すると、時間・レート・メモリの負荷が大きくなります。');
+    logSticky('  API で大量のいいねを一括取得すると、時間・レート・メモリの負荷が大きくなります。');
   } else {
-    console.log(
+    logSticky(
       '  いいね件数が非常に多い場合、ブラウザ上で一覧を長くスクロールすると不安定になることがあります。'
     );
   }
-  console.log('');
-  console.log('  初回のベースラインは、X のデータアーカイブまたは db:migrate で like.js を取り込むことを推奨します。');
-  console.log('');
-  console.log(`  チェックポイントなしのときは、既定で最大 ${firstRunCap} 件までに制限します。`);
-  console.log('  これ以上取る場合は --i-understand と --limit を指定してください。');
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  console.log('');
+  logSticky('  初回のベースラインは、X のデータアーカイブまたは db:migrate で like.js を取り込むことを推奨します。');
+  logSticky(`  チェックポイントなしのときは、既定で最大 ${firstRunCap} 件までに制限します。`);
+  logSticky('  これ以上取る場合は --i-understand と --limit を指定してください。');
+  logSticky('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 }
 
 function buildLikeExportItems(tweetIds) {
@@ -207,17 +203,17 @@ async function writeDiffOutputs(tweetIds) {
   await fs.writeJSON(paths.LIKES_DIFF_JSON, items, { spaces: 2 });
   const jsBody = JSON.stringify(items, null, 2);
   await fs.writeFile(paths.LIKES_DIFF_JS, `window.YTD.like.part0 = ${jsBody};\n`, 'utf8');
-  console.log(`差分を書き出しました:`);
-  console.log(`  - ${paths.LIKES_DIFF_JSON}`);
-  console.log(`  - ${paths.LIKES_DIFF_JS}`);
+  logSticky(`差分を書き出しました:`);
+  logSticky(`  - ${paths.LIKES_DIFF_JSON}`);
+  logSticky(`  - ${paths.LIKES_DIFF_JS}`);
 }
 
 async function insertLikedTweets(tweetIds, source = 'playwright') {
   const added = likedRepo.insertLikedTweets(tweetIds, source);
   if (added > 0) {
-    console.log(`SQLite liked_tweets へ ${added} 件を追加しました（指定 ${tweetIds.length} 件中）。`);
+    logSticky(`SQLite liked_tweets へ ${added} 件を追加しました（指定 ${tweetIds.length} 件中）。`);
   } else if (tweetIds.length > 0) {
-    console.log('liked_tweets に追加する新規 ID はありませんでした。');
+    logSticky('liked_tweets に追加する新規 ID はありませんでした。');
   }
   return added;
 }
@@ -235,13 +231,13 @@ function resolveMaxToCollect(args, boundaryTweetId) {
     }
   } else if (!boundaryTweetId && !args.iUnderstand) {
     maxToCollect = firstRunCap;
-    console.log(`境界ツイート ID がないため、取得件数を ${maxToCollect} 件に制限します。`);
+    logSticky(`境界ツイート ID がないため、取得件数を ${maxToCollect} 件に制限します。`);
   } else {
     maxToCollect = 8000;
   }
 
   if (!boundaryTweetId && maxToCollect >= largeDiffWarningThreshold) {
-    console.log(`[注意] 取得上限 ${maxToCollect} 件はメモリ負荷が高くなる可能性があります。`);
+    logSticky(`[注意] 取得上限 ${maxToCollect} 件はメモリ負荷が高くなる可能性があります。`);
   }
   return maxToCollect;
 }

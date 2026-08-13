@@ -19,7 +19,7 @@ const paths = require('../lib/paths');
 
 const fs = require('fs-extra');
 const { resolveConfig, ensureEnvLoaded } = require('../lib/config');
-const { renderStatusLines, markStatusDirty, resetStatusPanel } = require('../lib/status-panel');
+const { renderStatusLines, markStatusDirty, resetStatusPanel, clearStatusPanel, logSticky } = require('../lib/status-panel');
 const {
   loadConfigForHandle,
   loadRettiwtApiKey,
@@ -435,11 +435,11 @@ async function collectNewTweetIdsViaDirectApi(boundarySequence, opts) {
     if (!hit) return null;
     const raw = acc.slice(0, hit.cutoffIndex);
     if (hit.mode === 'ordered' && hit.usedSuffixFrom > 0) {
-      console.log(
+      logSticky(
         `境界判定: 順序一致（ギャップ許容）でチェックポイント末尾 ${hit.matchedCount} 件を検出（先頭 ${hit.usedSuffixFrom} 件は未一致）`
       );
     } else if (hit.mode === 'ordered') {
-      console.log(`境界判定: 順序一致（ギャップ許容）で ${hit.matchedCount} 件を検出`);
+      logSticky(`境界判定: 順序一致（ギャップ許容）で ${hit.matchedCount} 件を検出`);
     }
     return {
       orderedNew: raw.slice(0, opts.maxToCollect),
@@ -524,9 +524,9 @@ async function main() {
   const { top5: savedTop5, source: boundarySource, boundaryTweetId } = await resolveBoundarySequence(checkpoint);
 
   if (boundarySource === 'checkpoint') {
-    console.log(`チェックポイント: いいね欄先頭 ID 列 ${savedTop5.length} 件（最大 ${CHECKPOINT_TOP_COUNT} 件まで保持）`);
+    logSticky(`チェックポイント: いいね欄先頭 ID 列 ${savedTop5.length} 件（最大 ${CHECKPOINT_TOP_COUNT} 件まで保持）`);
   } else if (boundarySource === 'database') {
-    console.log(`境界の基準: liked_tweets 先頭 ${savedTop5.length} 件`);
+    logSticky(`境界の基準: liked_tweets 先頭 ${savedTop5.length} 件`);
   } else {
     printFirstRunWarning({ viaApi: true });
   }
@@ -550,15 +550,15 @@ async function main() {
   const xTwitterClientLanguage = spec?.headers?.['x-twitter-client-language'] || 'ja';
   const maxRetries = DEFAULT_MAX_RETRIES;
 
-  console.log(`config の表示用ハンドル: @${handle}`);
-  console.log(`対象 userId: ${userId}`);
+  logSticky(`config の表示用ハンドル: @${handle}`);
+  logSticky(`対象 userId: ${userId}`);
   if (spec?.queryId) {
-    console.log(`Playwright 取得仕様を使用: queryId=${spec.queryId}`);
+    logSticky(`Playwright 取得仕様を使用: queryId=${spec.queryId}`);
   }
   if (args.delayMs > 0) {
-    console.log(`リクエスト間隔: ${args.delayMs} ms`);
+    logSticky(`リクエスト間隔: ${args.delayMs} ms`);
   }
-  console.log(`429 最大再試行回数: ${maxRetries}`);
+  logSticky(`429 最大再試行回数: ${maxRetries}`);
 
   const firstPage = await fetchLikesPage({
     cookieHeader,
@@ -580,19 +580,19 @@ async function main() {
   });
 
   if (!firstPage.tweetIds.length) {
-    console.log('いいね一覧が空か、API レスポンスから tweetId を抽出できませんでした。');
+    logSticky('いいね一覧が空か、API レスポンスから tweetId を抽出できませんでした。');
     return;
   }
 
   const topNow = firstPage.tweetIds[0];
-  console.log(`先頭ツイート ID: ${topNow}`);
+  logSticky(`先頭ツイート ID: ${topNow}`);
 
   const scanIds = firstPage.tweetIds.slice(0, Math.max(24, CHECKPOINT_TOP_COUNT));
   let overlap = null;
   if (savedTop5.length >= 2) {
     overlap = findTailOverlap(scanIds, savedTop5);
     if (overlap && overlap.newCount === 0) {
-      console.log(`いいね欄先頭とチェックポイント（先頭最大 ${CHECKPOINT_TOP_COUNT} 件の連続一致で照合）: 新しい差分はありません。`);
+      logSticky(`いいね欄先頭とチェックポイント（先頭最大 ${CHECKPOINT_TOP_COUNT} 件の連続一致で照合）: 新しい差分はありません。`);
       await saveCheckpoint({
         previousTopTweetId: topNow,
         topTweetIds5: firstPage.tweetIds.slice(0, CHECKPOINT_TOP_COUNT),
@@ -602,7 +602,7 @@ async function main() {
       return;
     }
   } else if (savedTop5.length === 1 && topNow === savedTop5[0]) {
-    console.log('先頭ツイート ID が前回と同一です。差分はありません。');
+    logSticky('先頭ツイート ID が前回と同一です。差分はありません。');
     await saveCheckpoint({
       previousTopTweetId: topNow,
       topTweetIds5: firstPage.tweetIds.slice(0, CHECKPOINT_TOP_COUNT),
@@ -623,16 +623,16 @@ async function main() {
     if (boundarySeq.length) {
       maxApiPages = Number.MAX_SAFE_INTEGER;
       noPageCap = true;
-      console.log('[--until-boundary] 境界が見つかるか、API カーソルが尽きるまでページングします。');
+      logSticky('[--until-boundary] 境界が見つかるか、API カーソルが尽きるまでページングします。');
     } else {
-      console.log(
+      logSticky(
         '[--until-boundary] 境界シーケンスがない（初回相当）ため、通常どおりページ上限 ' + MAX_API_PAGES + ' 回で打ち切ります。'
       );
     }
   }
 
   resetStatusPanel();
-  console.log('');
+  clearStatusPanel();
 
   const { orderedNew, foundBoundary, truncated, calls } = await collectNewTweetIdsViaDirectApi(boundarySeq, {
     cookieHeader,
@@ -656,19 +656,19 @@ async function main() {
   });
 
   markStatusDirty();
-  console.log('');
+  clearStatusPanel();
 
   if (truncated) {
-    console.log(`警告: 差分が上限 ${maxToCollect} 件で切り詰めました。`);
+    logSticky(`警告: 差分が上限 ${maxToCollect} 件で切り詰めました。`);
   }
 
   if (boundarySeq.length && !foundBoundary && orderedNew.length > 0) {
-    console.log(
+    logSticky(
       `警告: 境界となる連続 ID 列（${boundarySeq.length} 件）が見つかりませんでした。取得した ${orderedNew.length} 件を差分として出力します。`
     );
   }
 
-  console.log(`likes API 取得回数: ${calls}, 差分件数: ${orderedNew.length}`);
+  logSticky(`likes API 取得回数: ${calls}, 差分件数: ${orderedNew.length}`);
   await writeDiffOutputs(orderedNew);
 
   if (orderedNew.length > 0 && !args.noMerge) {
@@ -679,7 +679,7 @@ async function main() {
       console.error('likes-playwright-diff.json は残しています。');
     }
   } else if (orderedNew.length > 0 && args.noMerge) {
-    console.log('(--no-merge のため DB は更新していません)');
+    logSticky('(--no-merge のため DB は更新していません)');
   }
 
   await saveCheckpoint({
@@ -687,13 +687,14 @@ async function main() {
     topTweetIds5: firstPage.tweetIds.slice(0, CHECKPOINT_TOP_COUNT),
     updatedAt: new Date().toISOString(),
   });
-  console.log(`チェックポイントを更新しました（先頭 ID: ${topNow}、先頭列 ${Math.min(firstPage.tweetIds.length, CHECKPOINT_TOP_COUNT)} 件を保存）。`);
+  logSticky(`チェックポイントを更新しました（先頭 ID: ${topNow}、先頭列 ${Math.min(firstPage.tweetIds.length, CHECKPOINT_TOP_COUNT)} 件を保存）。`);
   } finally {
     ctx.close();
   }
 }
 
 main().catch((err) => {
+  clearStatusPanel();
   console.error(err.stack || err.message || err);
   process.exit(1);
 });

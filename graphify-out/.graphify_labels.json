@@ -1,12 +1,12 @@
 {
   "0": "fetch-likes-api-direct.js",
   "1": "config.js",
-  "2": "media-check-and-download.js",
+  "2": "createStateStore",
   "3": "media-download.js",
   "4": "scripts",
   "5": "Redownload Images with Originals",
   "6": "migrate-from-json.js",
-  "7": "createStateStore",
+  "7": "db-migrate.js",
   "8": "app-context.js",
   "9": "dependencies",
   "10": "add-exif-to-images.js",
@@ -23,11 +23,9 @@
   "21": "state-store.js",
   "22": "db.js",
   "23": "Ollama Graphification",
-  "24": "Following List Management",
   "25": "Check Script Execution",
   "26": "Media Download Script Execution",
   "27": "Script Check",
-  "28": "Word Cloud Generation",
   "29": "twitter-likejs-download",
   "30": "like-js.js"
 }

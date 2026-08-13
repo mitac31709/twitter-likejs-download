@@ -5,6 +5,7 @@ const path = require('path');
 const { createAppContext } = require('../lib/app-context');
 const { ERROR_TYPES } = require('../lib/error-types');
 const { processBatch } = require('../lib/batch');
+const { logSticky, clearStatusPanel } = require('../lib/status-panel');
 
 const BATCH_SIZE = 1000;
 
@@ -28,9 +29,8 @@ async function main() {
         notFound.push(tweetId);
         try {
           fs.removeSync(path.join(downloadsDir, tweetId));
-          console.log(`削除: ${tweetId}`);
         } catch (e) {
-          console.log(`削除失敗: ${tweetId} (${e.message})`);
+          /* keep going; counted in notFound */
         }
         state.status.removeStatus(tweetId);
         state.addError(tweetId, ERROR_TYPES.NOT_FOUND, {
@@ -49,7 +49,6 @@ async function main() {
       if (existsTweetJson(tweetId) && !state.status.getStatus(tweetId)) {
         state.status.setStatus(tweetId, 'successful');
         added.push(tweetId);
-        console.log(`追加: ${tweetId}`);
         if (state.hasError(tweetId)) state.clearError(tweetId);
       }
     }
@@ -74,36 +73,43 @@ async function main() {
     const successfulIds = Object.keys(successfulRows);
     const allDownloadIds = getDownloadIds();
 
-    console.log('=== ツイート検証処理開始 ===');
-    console.log(`成功ツイート数: ${successfulIds.length}`);
-    console.log(`ダウンロードディレクトリ数: ${allDownloadIds.length}`);
+    logSticky('=== ツイート検証処理開始 ===');
+    logSticky(`成功ツイート数: ${successfulIds.length}`);
+    logSticky(`ダウンロードディレクトリ数: ${allDownloadIds.length}`);
 
-    console.log('\n成功ツイートの検証中...');
-    const notFound = processBatch(successfulIds, validateSuccessfulTweets, BATCH_SIZE);
+    logSticky('成功ツイートの検証中...');
+    const notFound = processBatch(successfulIds, validateSuccessfulTweets, BATCH_SIZE, {
+      title: '── 検証: 成功ツイート ──',
+    });
 
-    console.log('\n新規ツイートの検証中...');
-    const newlyAdded = processBatch(allDownloadIds, validateNewTweets, BATCH_SIZE);
+    logSticky('新規ツイートの検証中...');
+    const newlyAdded = processBatch(allDownloadIds, validateNewTweets, BATCH_SIZE, {
+      title: '── 検証: 新規ディレクトリ ──',
+    });
 
-    console.log('\n=== 処理結果 ===');
+    clearStatusPanel();
+    logSticky('=== 処理結果 ===');
     if (notFound.length === 0) {
-      console.log('全ての成功ツイートに tweet-data.json が存在します。');
+      logSticky('全ての成功ツイートに tweet-data.json が存在します。');
     } else {
-      console.log(`JSON 欠落の成功記録: ${notFound.length} 件`);
+      logSticky(`JSON 欠落の成功記録: ${notFound.length} 件`);
     }
     if (newlyAdded.length > 0) {
-      console.log(`新規追加: ${newlyAdded.length} 件`);
+      logSticky(`新規追加: ${newlyAdded.length} 件`);
     }
     const after = state.status.getStatusCounts();
-    console.log(
-      `\nDB 状態: successful=${after.successful} failed=${after.failed} no_media=${after.no_media}`
+    logSticky(
+      `DB 状態: successful=${after.successful} failed=${after.failed} no_media=${after.no_media}`
     );
-    console.log('\n=== 処理完了 ===');
+    logSticky('=== 処理完了 ===');
   } finally {
+    clearStatusPanel();
     ctx.close();
   }
 }
 
 main().catch((e) => {
+  clearStatusPanel();
   console.error(e);
   process.exit(1);
 });

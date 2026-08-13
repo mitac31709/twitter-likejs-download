@@ -3,12 +3,17 @@ const path = require('path');
 const piexif = require('piexifjs');
 const sharp = require('sharp');
 const { ensureEnvLoaded, resolveConfig } = require('../lib/config');
+const { renderStatusLines, clearStatusPanel, logSticky } = require('../lib/status-panel');
 
 ensureEnvLoaded();
 const _paths = resolveConfig().paths;
 const downloadsDir = _paths.downloadsDir;
 const photosDir = _paths.photosDir;
 const BATCH_SIZE = 50;
+const VERBOSE = process.env.EXIF_VERBOSE === '1';
+const vlog = (...args) => {
+  if (VERBOSE) console.log(...args);
+};
 
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
 const EXIF_SUPPORTED_EXTENSIONS = ['.jpg', '.jpeg'];
@@ -261,7 +266,7 @@ async function processTweetDir(tweetId) {
       const success = await addExifToImage(inputPath, outputPath, exifData);
       if (success) {
         processedCount++;
-        console.log(`処理完了: ${filename} -> ${outputFilename}`);
+        vlog(`処理完了: ${filename} -> ${outputFilename}`);
       } else {
         errorCount++;
       }
@@ -282,49 +287,80 @@ async function processTweetDir(tweetId) {
 // バッチ処理
 async function processBatch(items, processor, batchSize = BATCH_SIZE) {
   const results = [];
+  const started = Date.now();
+  let processedImages = 0;
+  let imageErrors = 0;
+
   for (let i = 0; i < items.length; i += batchSize) {
     const batch = items.slice(i, i + batchSize);
-    console.log(`\n--- バッチ処理中: ${i + 1}〜${Math.min(i + batchSize, items.length)} / ${items.length} ---`);
-    
     const batchResults = await Promise.all(batch.map(processor));
     results.push(...batchResults);
+
+    for (const r of batchResults) {
+      processedImages += r.processed || 0;
+      imageErrors += r.errors || 0;
+    }
+
+    const progress = Math.min(i + batchSize, items.length);
+    const pct = Math.round((progress / items.length) * 100);
+    const barWidth = 28;
+    const filled = Math.min(barWidth, Math.floor((progress / items.length) * barWidth));
+    const bar = '[' + '='.repeat(filled) + ' '.repeat(barWidth - filled) + ']';
+    const elapsedSec = Math.floor((Date.now() - started) / 1000);
+    renderStatusLines([
+      '── Exif データ追加 ──',
+      `${bar}  ${pct}%`,
+      `ディレクトリ ${progress} / ${items.length}`,
+      `生成 ${processedImages}  ·  失敗 ${imageErrors}`,
+      `経過 ${Math.floor(elapsedSec / 60)}:${String(elapsedSec % 60).padStart(2, '0')}`,
+    ]);
   }
+
+  clearStatusPanel();
   return results;
 }
 
 // メイン処理
 async function main() {
-  console.log('=== Exifデータ追加処理開始 ===');
-  await fs.ensureDir(photosDir);
-  
-  const tweetIds = getTweetIds();
-  console.log(`処理対象ディレクトリ数: ${tweetIds.length}`);
-  
-  if (tweetIds.length === 0) return;
-  
-  const results = await processBatch(tweetIds, processTweetDir);
-  
-  const stats = {
-    total: results.length,
-    completed: results.filter(r => r.status === 'completed').length,
-    skipped: results.filter(r => r.status === 'skipped').length,
-    error: results.filter(r => r.status === 'error').length,
-    totalProcessed: results.reduce((sum, r) => sum + (r.processed || 0), 0),
-    totalErrors: results.reduce((sum, r) => sum + (r.errors || 0), 0)
-  };
-  
-  console.log('\n=== 最終結果 ===');
-  console.log(`ディレクトリ総数: ${stats.total}`);
-  console.log(`完了(Dir): ${stats.completed}`);
-  console.log(`スキップ(Dir): ${stats.skipped}`);
-  console.log(`エラー(Dir): ${stats.error}`);
-  console.log(`------------------------`);
-  console.log(`生成された画像枚数: ${stats.totalProcessed}`);
-  console.log(`失敗した画像枚数: ${stats.totalErrors}`);
-  console.log(`保存先: ${photosDir}`);
+  try {
+    logSticky('=== Exifデータ追加処理開始 ===');
+    if (!VERBOSE) {
+      logSticky('（ヒント: ファイル単位ログを出すには EXIF_VERBOSE=1）');
+    }
+    await fs.ensureDir(photosDir);
+
+    const tweetIds = getTweetIds();
+    logSticky(`処理対象ディレクトリ数: ${tweetIds.length}`);
+
+    if (tweetIds.length === 0) return;
+
+    const results = await processBatch(tweetIds, processTweetDir);
+
+    const stats = {
+      total: results.length,
+      completed: results.filter((r) => r.status === 'completed').length,
+      skipped: results.filter((r) => r.status === 'skipped').length,
+      error: results.filter((r) => r.status === 'error').length,
+      totalProcessed: results.reduce((sum, r) => sum + (r.processed || 0), 0),
+      totalErrors: results.reduce((sum, r) => sum + (r.errors || 0), 0),
+    };
+
+    logSticky('=== 最終結果 ===');
+    logSticky(`ディレクトリ総数: ${stats.total}`);
+    logSticky(`完了(Dir): ${stats.completed}`);
+    logSticky(`スキップ(Dir): ${stats.skipped}`);
+    logSticky(`エラー(Dir): ${stats.error}`);
+    logSticky('------------------------');
+    logSticky(`生成された画像枚数: ${stats.totalProcessed}`);
+    logSticky(`失敗した画像枚数: ${stats.totalErrors}`);
+    logSticky(`保存先: ${photosDir}`);
+  } finally {
+    clearStatusPanel();
+  }
 }
 
-main().catch(error => {
+main().catch((error) => {
+  clearStatusPanel();
   console.error('予期せぬエラーが発生しました:', error);
   process.exit(1);
 });

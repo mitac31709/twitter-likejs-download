@@ -9,11 +9,6 @@
     "ast_hash": "e0d340582d2686ee1facd5577cd120e1",
     "semantic_hash": "e0d340582d2686ee1facd5577cd120e1"
   },
-  "following.js": {
-    "mtime": 1764854066.0051377,
-    "ast_hash": "f12082f89d15e3c6cc1e5a3c0e8cc6b4",
-    "semantic_hash": "f12082f89d15e3c6cc1e5a3c0e8cc6b4"
-  },
   "package.json": {
     "mtime": 1786431036.6154978,
     "ast_hash": "565887e850ba7afc8e60f0c444635a52",
@@ -40,9 +35,9 @@
     "semantic_hash": ""
   },
   "src/lib/batch.js": {
-    "mtime": 1786386001.353003,
-    "ast_hash": "6173296676b97a2dde072d7b6cbf10b6",
-    "semantic_hash": "6173296676b97a2dde072d7b6cbf10b6"
+    "mtime": 1786590792.2616985,
+    "ast_hash": "5825afab746a9fb39867f3de8969edfe",
+    "semantic_hash": ""
   },
   "src/lib/config.js": {
     "mtime": 1786430630.1771395,
@@ -60,8 +55,8 @@
     "semantic_hash": ""
   },
   "src/lib/likes-sync.js": {
-    "mtime": 1786430932.4024608,
-    "ast_hash": "8714a033e5a6172d5084d86c62d7f2f8",
+    "mtime": 1786590945.7238264,
+    "ast_hash": "e509a091a133e1e67f7a6778aa7c6be9",
     "semantic_hash": ""
   },
   "src/lib/media-download.js": {
@@ -145,13 +140,13 @@
     "semantic_hash": ""
   },
   "src/likes/fetch-likes-playwright.js": {
-    "mtime": 1786430963.6916225,
-    "ast_hash": "c2ac9b6c15b9ce3951e6d4f75b713169",
+    "mtime": 1786590946.6627119,
+    "ast_hash": "a674638602da8f57c195c088866c62d3",
     "semantic_hash": ""
   },
   "src/pipeline/check-success-fail.js": {
-    "mtime": 1786430886.1601212,
-    "ast_hash": "7217acff698e057a818e2c4042f9b980",
+    "mtime": 1786590679.3423471,
+    "ast_hash": "248404b42c84bf92dde526510682c629",
     "semantic_hash": ""
   },
   "src/pipeline/download-tweets.js": {
@@ -160,13 +155,13 @@
     "semantic_hash": ""
   },
   "src/pipeline/media-check-and-download.js": {
-    "mtime": 1786590273.4748964,
-    "ast_hash": "bbc66be7addd0dd7512d1c9cd6cf246c",
+    "mtime": 1786590812.8346698,
+    "ast_hash": "21933cec6bbe14c0de4b9d8ea1789846",
     "semantic_hash": ""
   },
   "src/tools/add-exif-to-images.js": {
-    "mtime": 1786431019.3139553,
-    "ast_hash": "38c36fae647ef2778963dbbe28ae8a97",
+    "mtime": 1786590831.3109539,
+    "ast_hash": "5632cf858558fda8f40a09d834453522",
     "semantic_hash": ""
   },
   "src/tools/archive/redownload-images-with-orig.js": {
@@ -190,13 +185,13 @@
     "semantic_hash": ""
   },
   "src/tools/fetch-likes-api-direct.js": {
-    "mtime": 1786431006.5228024,
-    "ast_hash": "a49a192fc0d852623c8319b1a429ad9f",
+    "mtime": 1786590948.0939538,
+    "ast_hash": "380394c6780353bc1a95f251249fda04",
     "semantic_hash": ""
   },
   "src/tools/fetch-likes-rettiwt.js": {
-    "mtime": 1786430982.757957,
-    "ast_hash": "e2e882a4c3f3ec57372446c042f50a7e",
+    "mtime": 1786590947.5907338,
+    "ast_hash": "d2a279c23ef1593647c5422787a294fb",
     "semantic_hash": ""
   },
   "user-analysis/analyze-downloads-format.js": {
@@ -228,11 +223,6 @@
     "mtime": 1786430645.003369,
     "ast_hash": "418ea6ecf3b028657f312ceef6bd723d",
     "semantic_hash": ""
-  },
-  "wordcloud-tweets.png": {
-    "mtime": 1786386002.5099251,
-    "ast_hash": "ec75be2d88943c2d9e95453e673256c7",
-    "semantic_hash": "ec75be2d88943c2d9e95453e673256c7"
   },
   "scripts/graphify-ollama.ps1": {
     "mtime": 1786386639.2302418,
