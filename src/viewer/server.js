@@ -90,7 +90,7 @@ async function serveStatic(res, urlPath) {
     const data = await fsp.readFile(full);
     res.writeHead(200, {
       'Content-Type': contentTypeForStatic(full),
-      'Cache-Control': urlPath === '/' || urlPath.endsWith('.html') ? 'no-store' : 'public, max-age=3600',
+      'Cache-Control': 'no-store',
       'Content-Length': data.length,
     });
     res.end(data);

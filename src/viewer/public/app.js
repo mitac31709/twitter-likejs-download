@@ -24,6 +24,7 @@ const state = {
   author: '',
   gallerySize: readGallerySize(),
   offset: 0,
+  rendered: 0,
   total: 0,
   items: [],
   loading: false,
@@ -44,6 +45,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('canvas');
 const inspector = $('inspector');
 const lightbox = $('lightbox');
+let loadObserver = null;
 
 function debounce(fn, ms) {
   let t;
@@ -107,9 +109,14 @@ function queryString(extra = {}) {
 
 function resetList() {
   state.offset = 0;
+  state.rendered = 0;
   state.items = [];
   state.done = false;
   state.total = 0;
+  if (loadObserver) {
+    loadObserver.disconnect();
+    loadObserver = null;
+  }
 }
 
 async function loadMeta() {
@@ -166,25 +173,28 @@ async function loadMore() {
   if (state.loading || state.done) return;
   if (state.view === 'db') return;
   state.loading = true;
+  setLoadMoreStatus('読み込み中…');
   try {
-    const limit = state.view === 'gallery' ? 60 : 40;
+    const limit = state.view === 'gallery' ? 80 : 40;
     const qs = queryString({ limit, offset: state.offset });
     let data;
     if (state.view === 'feed') data = await api(`/api/tweets?${qs}`);
     else if (state.view === 'gallery') data = await api(`/api/media?${qs}`);
     else data = await api(`/api/errors?${qs}`);
+    const batch = data.items || [];
     state.total = data.total;
-    state.items = state.items.concat(data.items || []);
-    state.offset += (data.items || []).length;
-    state.done = state.offset >= state.total || (data.items || []).length === 0;
-    $('result-count').textContent = `${state.total.toLocaleString()} 件`;
-    renderCanvas(false);
-    maybeFill();
+    state.items = state.items.concat(batch);
+    state.offset += batch.length;
+    state.done = state.offset >= state.total || batch.length === 0;
+    $('result-count').textContent = `${state.items.length.toLocaleString()} / ${state.total.toLocaleString()} 件`;
+    appendNewItems();
   } catch (err) {
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+    state.done = true;
   } finally {
     state.loading = false;
-    $('sentinel').hidden = state.view === 'db';
+    setLoadMoreStatus(state.done ? (state.items.length ? 'すべて読み込みました' : '') : '');
+    requestAnimationFrame(maybeFill);
   }
 }
 
@@ -201,17 +211,11 @@ function mediaGrid(files, tweetId) {
   return `<div class="media-grid n${n}">${cells.join('')}</div>`;
 }
 
-function renderFeed() {
-  if (!state.items.length) {
-    canvas.innerHTML = '<div class="empty">該当するツイートがありません</div>';
-    return;
-  }
-  canvas.innerHTML = `<div class="feed">${state.items
-    .map((t) => {
-      const sel = t.tweet_id === state.selectedId ? ' is-selected' : '';
-      const name = t.author_name || t.author_username || '(未取得)';
-      const user = t.author_username ? `@${t.author_username}` : '';
-      return `<article class="card${sel}" data-id="${esc(t.tweet_id)}">
+function feedCardHtml(t) {
+  const sel = t.tweet_id === state.selectedId ? ' is-selected' : '';
+  const name = t.author_name || t.author_username || '(未取得)';
+  const user = t.author_username ? `@${t.author_username}` : '';
+  return `<article class="card${sel}" data-id="${esc(t.tweet_id)}">
         <div class="card-head">
           <div class="who">${esc(name)}<span>${esc(user)}</span></div>
           <div class="meta">${statusBadge(t.status, t.error_type)}<span>${esc(fmtDate(t.created_at))}</span></div>
@@ -219,37 +223,112 @@ function renderFeed() {
         <div class="text">${esc(t.text || '')}</div>
         ${mediaGrid(t.files, t.tweet_id)}
       </article>`;
-    })
-    .join('')}</div>`;
 }
 
-function renderGallery() {
-  applyGallerySize();
-  if (!state.items.length) {
-    canvas.innerHTML = '<div class="empty">該当するメディアがありません</div>';
-    return;
-  }
+function galleryItemHtml(m, i) {
   const spec = GALLERY_SIZES[state.gallerySize];
-  canvas.innerHTML = `<div class="gallery">${state.items
-    .map((m, i) => {
-      const f = m.file || (m.files && m.files[0]);
-      const who = m.author_username ? `@${m.author_username}` : m.tweet_id;
-      let media = '<div class="vid-fallback">ファイルなし</div>';
-      if (f && f.kind === 'video') {
-        media = `<video src="${esc(f.url)}" muted preload="metadata"></video>`;
-      } else if (f) {
-        const src =
-          f.name && m.tweet_id
-            ? `/thumb/${encodeURIComponent(m.tweet_id)}/${encodeURIComponent(f.name)}?w=${spec.thumb}`
-            : f.thumb || f.url;
-        media = `<img src="${esc(src)}" alt="" loading="lazy">`;
-      }
-      return `<button type="button" class="g-item" data-gidx="${i}">
+  const f = m.file || (m.files && m.files[0]);
+  const who = m.author_username ? `@${m.author_username}` : m.tweet_id;
+  let media = '<div class="vid-fallback">ファイルなし</div>';
+  if (f && f.kind === 'video') {
+    media = `<video src="${esc(f.url)}" muted preload="metadata"></video>`;
+  } else if (f) {
+    const src =
+      f.name && m.tweet_id
+        ? `/thumb/${encodeURIComponent(m.tweet_id)}/${encodeURIComponent(f.name)}?w=${spec.thumb}`
+        : f.thumb || f.url;
+    media = `<img src="${esc(src)}" alt="" loading="lazy">`;
+  }
+  return `<button type="button" class="g-item" data-gidx="${i}">
         ${media}
         <div class="g-cap">${esc(who)}</div>
       </button>`;
-    })
-    .join('')}</div>`;
+}
+
+function errorRowHtml(e) {
+  const msg = e.details && (e.details.message || e.details.reason || '');
+  return `<tr data-id="${esc(e.tweet_id)}">
+          <td class="mono">${esc(e.tweet_id)}</td>
+          <td>${esc(e.error_type || '')}</td>
+          <td>${esc(e.retry_count ?? '')}</td>
+          <td>${statusBadge(e.status, e.error_type)}</td>
+          <td>${esc(e.author_username ? '@' + e.author_username : '')}</td>
+          <td>${esc(fmtDate(e.updated_at))}</td>
+          <td>${esc(msg)}</td>
+        </tr>`;
+}
+
+function setLoadMoreStatus(text) {
+  const el = canvas.querySelector('#load-more');
+  if (el) el.textContent = text || '';
+}
+
+function observeLoadMore() {
+  if (loadObserver) loadObserver.disconnect();
+  const el = canvas.querySelector('#load-more');
+  if (!el || state.view === 'db') return;
+  loadObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((en) => en.isIntersecting)) loadMore();
+    },
+    { root: canvas, rootMargin: '800px 0px' }
+  );
+  loadObserver.observe(el);
+}
+
+function ensureListShell() {
+  if (state.view === 'feed' && !canvas.querySelector('.feed')) {
+    canvas.innerHTML = '<div class="feed"></div><div class="load-more" id="load-more"></div>';
+    observeLoadMore();
+  } else if (state.view === 'gallery' && !canvas.querySelector('.gallery')) {
+    canvas.innerHTML = '<div class="gallery"></div><div class="load-more" id="load-more"></div>';
+    applyGallerySize();
+    observeLoadMore();
+  } else if (state.view === 'errors' && !canvas.querySelector('table.data tbody')) {
+    canvas.innerHTML = `<div class="table-wrap"><table class="data">
+      <thead><tr><th>ID</th><th>種類</th><th>再試行</th><th>状態</th><th>投稿者</th><th>更新</th><th>詳細</th></tr></thead>
+      <tbody></tbody></table></div><div class="load-more" id="load-more"></div>`;
+    observeLoadMore();
+  }
+}
+
+function appendNewItems() {
+  if (!state.items.length) {
+    const empty =
+      state.view === 'gallery'
+        ? '該当するメディアがありません'
+        : state.view === 'errors'
+          ? 'エラーはありません'
+          : '該当するツイートがありません';
+    canvas.innerHTML = `<div class="empty">${empty}</div>`;
+    return;
+  }
+  ensureListShell();
+  const slice = state.items.slice(state.rendered);
+  if (state.view === 'feed') {
+    canvas.querySelector('.feed').insertAdjacentHTML('beforeend', slice.map(feedCardHtml).join(''));
+  } else if (state.view === 'gallery') {
+    const html = slice.map((m, i) => galleryItemHtml(m, state.rendered + i)).join('');
+    canvas.querySelector('.gallery').insertAdjacentHTML('beforeend', html);
+  } else if (state.view === 'errors') {
+    canvas.querySelector('table.data tbody').insertAdjacentHTML('beforeend', slice.map(errorRowHtml).join(''));
+  }
+  state.rendered = state.items.length;
+}
+
+function restyleGallery() {
+  applyGallerySize();
+  const spec = GALLERY_SIZES[state.gallerySize];
+  for (const img of canvas.querySelectorAll('.g-item img')) {
+    if (img.src.includes('/thumb/')) img.src = img.src.replace(/([?&])w=\d+/, `$1w=${spec.thumb}`);
+  }
+}
+
+function highlightSelected() {
+  for (const el of canvas.querySelectorAll('.card.is-selected')) el.classList.remove('is-selected');
+  if (!state.selectedId) return;
+  const el = canvas.querySelector(`.card[data-id="${CSS.escape(state.selectedId)}"]`);
+  if (el) el.classList.add('is-selected');
 }
 
 function applyGallerySize() {
@@ -261,27 +340,16 @@ function applyGallerySize() {
   if (input && Number(input.value) !== state.gallerySize) input.value = String(state.gallerySize);
 }
 
-function renderErrors() {
-  if (!state.items.length) {
-    canvas.innerHTML = '<div class="empty">エラーはありません</div>';
+function maybeFill() {
+  if (state.view === 'db' || state.loading || state.done) return;
+  const el = canvas.querySelector('#load-more');
+  if (!el) {
+    if (canvas.scrollHeight <= canvas.clientHeight + 160) loadMore();
     return;
   }
-  canvas.innerHTML = `<div class="table-wrap"><table class="data">
-    <thead><tr><th>ID</th><th>種類</th><th>再試行</th><th>状態</th><th>投稿者</th><th>更新</th><th>詳細</th></tr></thead>
-    <tbody>${state.items
-      .map((e) => {
-        const msg = e.details && (e.details.message || e.details.reason || '');
-        return `<tr data-id="${esc(e.tweet_id)}">
-          <td class="mono">${esc(e.tweet_id)}</td>
-          <td>${esc(e.error_type || '')}</td>
-          <td>${esc(e.retry_count ?? '')}</td>
-          <td>${statusBadge(e.status, e.error_type)}</td>
-          <td>${esc(e.author_username ? '@' + e.author_username : '')}</td>
-          <td>${esc(fmtDate(e.updated_at))}</td>
-          <td>${esc(msg)}</td>
-        </tr>`;
-      })
-      .join('')}</tbody></table></div>`;
+  const root = canvas.getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+  if (box.top <= root.bottom + 800) loadMore();
 }
 
 function renderDb() {
@@ -352,22 +420,6 @@ function cellTitle(v) {
   return typeof v === 'object' ? JSON.stringify(v) : String(v);
 }
 
-function maybeFill() {
-  if (state.view === 'db' || state.loading || state.done) return;
-  if (canvas.scrollHeight <= canvas.clientHeight + 120) loadMore();
-}
-
-function renderCanvas(replace = true) {
-  if (replace && !state.items.length && state.view !== 'db' && state.loading) {
-    canvas.innerHTML = '<div class="empty">読み込み中…</div>';
-    return;
-  }
-  if (state.view === 'feed') renderFeed();
-  else if (state.view === 'gallery') renderGallery();
-  else if (state.view === 'errors') renderErrors();
-  else renderDb();
-}
-
 function setView(view) {
   state.view = view;
   for (const btn of document.querySelectorAll('.nav-btn')) {
@@ -379,10 +431,8 @@ function setView(view) {
   if (view === 'gallery') applyGallerySize();
   resetList();
   if (view === 'db') {
-    $('sentinel').hidden = true;
     loadDb();
   } else {
-    $('sentinel').hidden = false;
     canvas.innerHTML = '<div class="empty">読み込み中…</div>';
     loadMore();
   }
@@ -408,7 +458,7 @@ async function selectTweet(id) {
   inspector.hidden = false;
   $('ins-title').textContent = id;
   $('ins-body').innerHTML = '<div class="muted">読み込み中…</div>';
-  if (state.view === 'feed') renderFeed();
+  highlightSelected();
   try {
     const tweet = await api(`/api/tweets/${encodeURIComponent(id)}`);
     state.tweet = tweet;
@@ -588,7 +638,7 @@ function bind() {
   $('gallery-size').addEventListener('input', (e) => {
     state.gallerySize = Number(e.target.value);
     localStorage.setItem('viewer.gallerySize', String(state.gallerySize));
-    if (state.view === 'gallery') renderGallery();
+    if (state.view === 'gallery') restyleGallery();
     else applyGallerySize();
   });
   $('error-type').addEventListener('change', (e) => {
@@ -615,7 +665,7 @@ function bind() {
   $('ins-close').addEventListener('click', () => {
     inspector.hidden = true;
     state.selectedId = null;
-    if (state.view === 'feed') renderFeed();
+    highlightSelected();
   });
   $('ins-body').addEventListener('click', onCanvasClick);
   $('lb-close').addEventListener('click', () => lightbox.close());

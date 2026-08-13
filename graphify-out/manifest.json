@@ -280,8 +280,8 @@
     "semantic_hash": ""
   },
   "src/viewer/public/app.js": {
-    "mtime": 1786594334.5469408,
-    "ast_hash": "0f14684432e24e42cc48e9e077b29e36",
+    "mtime": 1786594571.270096,
+    "ast_hash": "938142c7cd44fd333c18e9f0688f669d",
     "semantic_hash": ""
   },
   "src/viewer/queries.js": {
@@ -290,8 +290,8 @@
     "semantic_hash": ""
   },
   "src/viewer/server.js": {
-    "mtime": 1786592777.0357132,
-    "ast_hash": "a19b0b46ef962b0088abebfc07fdbe79",
+    "mtime": 1786594571.595855,
+    "ast_hash": "aa299006821836d867a8b81a099901f7",
     "semantic_hash": ""
   },
   "src/viewer/sql-guard.js": {
@@ -305,8 +305,8 @@
     "semantic_hash": ""
   },
   "src/viewer/public/index.html": {
-    "mtime": 1786594316.082942,
-    "ast_hash": "79bfe1d411886af8d036300f885c9960",
+    "mtime": 1786594546.787465,
+    "ast_hash": "dd9775abc93d300a5978374ca871ad2a",
     "semantic_hash": ""
   }
 }

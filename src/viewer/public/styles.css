@@ -180,6 +180,12 @@ select { width: auto; min-width: 120px; }
   overflow: auto;
   padding: 18px 20px 48px;
 }
+.load-more {
+  text-align: center;
+  color: var(--muted);
+  padding: 18px 8px 28px;
+  min-height: 20px;
+}
 .feed {
   display: flex;
   flex-direction: column;
