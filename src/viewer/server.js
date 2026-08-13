@@ -217,7 +217,27 @@ function createViewerServer(options = {}) {
     }
 
     if (req.method === 'GET' && p === '/api/authors') {
-      sendJson(res, 200, { items: queries.listAuthors({ q: q.q, limit: q.limit }) });
+      sendJson(res, 200, queries.listAuthors({ q: q.q, limit: q.limit, offset: q.offset }));
+      return;
+    }
+
+    const authorMatch = p.match(/^\/api\/authors\/([^/]+)$/);
+    if (req.method === 'GET' && authorMatch) {
+      const username = decodeURIComponent(authorMatch[1]).replace(/^@/, '');
+      const author = queries.getAuthor(username);
+      if (!author) {
+        sendError(res, 404, '投稿者が見つかりません');
+        return;
+      }
+      author.recent_media = (author.recent_media || []).map((item) => {
+        const { files, file } = pickDiskFile(downloadsDir, item.tweet_id, item.guessed_filename);
+        return {
+          ...item,
+          file: filePayload(item.tweet_id, file || (item.position != null ? files[item.position] : null)),
+          files: files.map((f) => filePayload(item.tweet_id, f)),
+        };
+      });
+      sendJson(res, 200, author);
       return;
     }
 

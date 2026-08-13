@@ -22,6 +22,9 @@ const state = {
   sort: 'liked',
   errorType: '',
   author: '',
+  profileUsername: '',
+  profile: null,
+  authorTab: 'tweets',
   gallerySize: readGallerySize(),
   offset: 0,
   rendered: 0,
@@ -107,7 +110,7 @@ function queryString(extra = {}) {
   return p.toString();
 }
 
-function resetList() {
+function resetList({ keepProfile = false } = {}) {
   state.offset = 0;
   state.rendered = 0;
   state.items = [];
@@ -116,6 +119,12 @@ function resetList() {
   if (loadObserver) {
     loadObserver.disconnect();
     loadObserver = null;
+  }
+  if (keepProfile) {
+    canvas.querySelector('.feed')?.remove();
+    canvas.querySelector('.gallery')?.remove();
+    canvas.querySelector('.author-grid')?.remove();
+    canvas.querySelector('#load-more')?.remove();
   }
 }
 
@@ -157,9 +166,10 @@ function renderStats() {
 }
 
 function renderAuthors() {
+  const current = state.profileUsername || state.author;
   const html = state.authors
     .map((a) => {
-      const active = state.author === a.username ? ' is-active' : '';
+      const active = current === a.username ? ' is-active' : '';
       return `<button type="button" class="author-item${active}" data-author="${esc(a.username)}">
         <span>@${esc(a.username)}<br><small>${esc(a.name || '')}</small></span>
         <span class="n">${a.c}</span>
@@ -175,11 +185,14 @@ async function loadMore() {
   state.loading = true;
   setLoadMoreStatus('読み込み中…');
   try {
-    const limit = state.view === 'gallery' ? 80 : 40;
+    const limit = state.view === 'gallery' || (state.view === 'author' && state.authorTab === 'media') ? 80 : 40;
     const qs = queryString({ limit, offset: state.offset });
     let data;
     if (state.view === 'feed') data = await api(`/api/tweets?${qs}`);
     else if (state.view === 'gallery') data = await api(`/api/media?${qs}`);
+    else if (state.view === 'authors') data = await api(`/api/authors?${qs}`);
+    else if (state.view === 'author' && state.authorTab === 'media') data = await api(`/api/media?${qs}`);
+    else if (state.view === 'author') data = await api(`/api/tweets?${qs}`);
     else data = await api(`/api/errors?${qs}`);
     const batch = data.items || [];
     state.total = data.total;
@@ -215,9 +228,14 @@ function feedCardHtml(t) {
   const sel = t.tweet_id === state.selectedId ? ' is-selected' : '';
   const name = t.author_name || t.author_username || '(未取得)';
   const user = t.author_username ? `@${t.author_username}` : '';
+  const who = t.author_username
+    ? `<button type="button" class="who-link" data-open-author="${esc(t.author_username)}"><span class="who-name">${esc(
+        name
+      )}</span><span> ${esc(user)}</span></button>`
+    : `<div class="who">${esc(name)}<span>${esc(user)}</span></div>`;
   return `<article class="card${sel}" data-id="${esc(t.tweet_id)}">
         <div class="card-head">
-          <div class="who">${esc(name)}<span>${esc(user)}</span></div>
+          ${who}
           <div class="meta">${statusBadge(t.status, t.error_type)}<span>${esc(fmtDate(t.created_at))}</span></div>
         </div>
         <div class="text">${esc(t.text || '')}</div>
@@ -258,6 +276,65 @@ function errorRowHtml(e) {
         </tr>`;
 }
 
+function authorCardHtml(a) {
+  return `<button type="button" class="author-card" data-open-author="${esc(a.username)}">
+    <div class="who">${esc(a.name || a.username)}</div>
+    <div class="handle">@${esc(a.username)}</div>
+    <div class="n">${Number(a.c).toLocaleString()} 件${a.with_media ? ` · メディア ${Number(a.with_media).toLocaleString()}` : ''}</div>
+  </button>`;
+}
+
+function profileHtml(p) {
+  if (!p) return '';
+  const initial = String(p.name || p.username || '?').slice(0, 1).toUpperCase();
+  const hero = (p.recent_media || [])
+    .map((m) => {
+      const f = m.file || (m.files && m.files[0]);
+      if (!f) return '';
+      if (f.kind === 'video') return `<video src="${esc(f.url)}" muted preload="metadata"></video>`;
+      const src =
+        f.name && m.tweet_id
+          ? `/thumb/${encodeURIComponent(m.tweet_id)}/${encodeURIComponent(f.name)}?w=240`
+          : f.thumb || f.url;
+      return `<img src="${esc(src)}" alt="">`;
+    })
+    .join('');
+  const types = (p.media_types || []).map((t) => `${t.media_type} ${t.c}`).join(' · ');
+  return `<section class="profile">
+    ${hero ? `<div class="profile-hero">${hero}</div>` : ''}
+    <div class="profile-head">
+      <div class="profile-avatar" aria-hidden="true">${esc(initial)}</div>
+      <div>
+        <h1>${esc(p.name || p.username)}</h1>
+        <div class="muted">@${esc(p.username)}</div>
+      </div>
+    </div>
+    ${p.bio ? `<p class="profile-bio">${esc(p.bio)}</p>` : ''}
+    <div class="profile-stats">
+      <div><b>${Number(p.tweets).toLocaleString()}</b><span>ツイート</span></div>
+      <div><b>${Number(p.with_media).toLocaleString()}</b><span>メディア付き</span></div>
+      <div><b>${Number(p.media_items).toLocaleString()}</b><span>メディア</span></div>
+      <div><b>${Number(p.status.successful || 0).toLocaleString()}</b><span>成功</span></div>
+      <div><b>${Number(p.status.failed || 0).toLocaleString()}</b><span>失敗</span></div>
+      <div><b>${Number(p.errors || 0).toLocaleString()}</b><span>エラー</span></div>
+    </div>
+    <div class="profile-meta">
+      ${p.oldest ? `<span>最古 ${esc(fmtDate(p.oldest.created_at))}</span>` : ''}
+      ${p.newest ? `<span>最新 ${esc(fmtDate(p.newest.created_at))}</span>` : ''}
+      ${types ? `<span>${esc(types)}</span>` : ''}
+    </div>
+    <div class="actions">
+      <a class="text-btn" href="https://x.com/${encodeURIComponent(p.username)}" target="_blank" rel="noreferrer">X で開く</a>
+      <button type="button" class="text-btn" data-author-feed="${esc(p.username)}">フィードで見る</button>
+      <button type="button" class="text-btn" data-author-gallery="${esc(p.username)}">ギャラリーで見る</button>
+    </div>
+    <div class="profile-tabs">
+      <button type="button" class="text-btn${state.authorTab === 'tweets' ? ' is-active' : ''}" data-author-tab="tweets">ツイート</button>
+      <button type="button" class="text-btn${state.authorTab === 'media' ? ' is-active' : ''}" data-author-tab="media">メディア</button>
+    </div>
+  </section>`;
+}
+
 function setLoadMoreStatus(text) {
   const el = canvas.querySelector('#load-more');
   if (el) el.textContent = text || '';
@@ -284,6 +361,26 @@ function ensureListShell() {
     canvas.innerHTML = '<div class="gallery"></div><div class="load-more" id="load-more"></div>';
     applyGallerySize();
     observeLoadMore();
+  } else if (state.view === 'authors' && !canvas.querySelector('.author-grid')) {
+    canvas.innerHTML = '<div class="author-grid"></div><div class="load-more" id="load-more"></div>';
+    observeLoadMore();
+  } else if (state.view === 'author') {
+    if (!canvas.querySelector('.profile')) {
+      canvas.innerHTML = `${profileHtml(state.profile)}<div class="load-more" id="load-more"></div>`;
+    }
+    if (!canvas.querySelector('#load-more')) {
+      canvas.insertAdjacentHTML('beforeend', '<div class="load-more" id="load-more"></div>');
+    }
+    const more = canvas.querySelector('#load-more');
+    if (state.authorTab === 'media') {
+      canvas.querySelector('.feed')?.remove();
+      if (!canvas.querySelector('.gallery')) more.insertAdjacentHTML('beforebegin', '<div class="gallery"></div>');
+      applyGallerySize();
+    } else {
+      canvas.querySelector('.gallery')?.remove();
+      if (!canvas.querySelector('.feed')) more.insertAdjacentHTML('beforebegin', '<div class="feed"></div>');
+    }
+    observeLoadMore();
   } else if (state.view === 'errors' && !canvas.querySelector('table.data tbody')) {
     canvas.innerHTML = `<div class="table-wrap"><table class="data">
       <thead><tr><th>ID</th><th>種類</th><th>再試行</th><th>状態</th><th>投稿者</th><th>更新</th><th>詳細</th></tr></thead>
@@ -294,22 +391,31 @@ function ensureListShell() {
 
 function appendNewItems() {
   if (!state.items.length) {
+    if (state.view === 'author' && state.profile) {
+      ensureListShell();
+      setLoadMoreStatus('投稿がありません');
+      return;
+    }
     const empty =
       state.view === 'gallery'
         ? '該当するメディアがありません'
         : state.view === 'errors'
           ? 'エラーはありません'
-          : '該当するツイートがありません';
+          : state.view === 'authors'
+            ? '投稿者がいません'
+            : '該当するツイートがありません';
     canvas.innerHTML = `<div class="empty">${empty}</div>`;
     return;
   }
   ensureListShell();
   const slice = state.items.slice(state.rendered);
-  if (state.view === 'feed') {
+  if (state.view === 'feed' || (state.view === 'author' && state.authorTab !== 'media')) {
     canvas.querySelector('.feed').insertAdjacentHTML('beforeend', slice.map(feedCardHtml).join(''));
-  } else if (state.view === 'gallery') {
+  } else if (state.view === 'gallery' || (state.view === 'author' && state.authorTab === 'media')) {
     const html = slice.map((m, i) => galleryItemHtml(m, state.rendered + i)).join('');
     canvas.querySelector('.gallery').insertAdjacentHTML('beforeend', html);
+  } else if (state.view === 'authors') {
+    canvas.querySelector('.author-grid').insertAdjacentHTML('beforeend', slice.map(authorCardHtml).join(''));
   } else if (state.view === 'errors') {
     canvas.querySelector('table.data tbody').insertAdjacentHTML('beforeend', slice.map(errorRowHtml).join(''));
   }
@@ -420,22 +526,85 @@ function cellTitle(v) {
   return typeof v === 'object' ? JSON.stringify(v) : String(v);
 }
 
-function setView(view) {
-  state.view = view;
+function updateNav() {
+  const navView = state.view === 'author' ? 'authors' : state.view;
   for (const btn of document.querySelectorAll('.nav-btn')) {
-    btn.classList.toggle('is-active', btn.dataset.view === view);
+    btn.classList.toggle('is-active', btn.dataset.view === navView);
   }
-  $('filters-feed').classList.toggle('is-hidden', view === 'errors' || view === 'db');
-  $('filters-errors').classList.toggle('is-hidden', view !== 'errors');
-  $('gallery-size-wrap').classList.toggle('is-hidden', view !== 'gallery');
-  if (view === 'gallery') applyGallerySize();
+}
+
+function updateFilterVisibility() {
+  const hideFeedFilters = state.view === 'errors' || state.view === 'db' || state.view === 'authors';
+  $('filters-feed').classList.toggle('is-hidden', hideFeedFilters);
+  $('filters-errors').classList.toggle('is-hidden', state.view !== 'errors');
+  $('gallery-size-wrap').classList.toggle(
+    'is-hidden',
+    state.view !== 'gallery' && !(state.view === 'author' && state.authorTab === 'media')
+  );
+}
+
+function setView(view, { keepAuthor = false } = {}) {
+  if (view !== 'author') {
+    state.profileUsername = '';
+    state.profile = null;
+  }
+  if (!keepAuthor && view !== 'author') state.author = '';
+  state.view = view;
+  updateNav();
+  updateFilterVisibility();
+  renderAuthors();
+  if (view === 'gallery' || (view === 'author' && state.authorTab === 'media')) applyGallerySize();
   resetList();
+  if (view === 'authors') {
+    if (location.hash !== '#authors') history.pushState({ view: 'authors' }, '', '#authors');
+  } else if (view !== 'author' && location.hash) {
+    history.pushState({ view }, '', location.pathname + location.search);
+  }
   if (view === 'db') {
     loadDb();
   } else {
     canvas.innerHTML = '<div class="empty">読み込み中…</div>';
     loadMore();
   }
+}
+
+async function openAuthor(username, { pushHash = true } = {}) {
+  const uname = String(username || '')
+    .replace(/^@/, '')
+    .trim();
+  if (!uname) return;
+  state.view = 'author';
+  state.profileUsername = uname;
+  state.author = uname;
+  state.authorTab = 'tweets';
+  updateNav();
+  updateFilterVisibility();
+  renderAuthors();
+  resetList();
+  canvas.innerHTML = '<div class="empty">読み込み中…</div>';
+  try {
+    state.profile = await api(`/api/authors/${encodeURIComponent(uname)}`);
+    canvas.innerHTML = `${profileHtml(state.profile)}<div class="feed"></div><div class="load-more" id="load-more"></div>`;
+    observeLoadMore();
+    if (pushHash) {
+      const next = `#author/${encodeURIComponent(uname)}`;
+      if (location.hash !== next) history.pushState({ view: 'author', username: uname }, '', next);
+    }
+    loadMore();
+  } catch (err) {
+    canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+  }
+}
+
+function setAuthorTab(tab) {
+  if (state.view !== 'author' || state.authorTab === tab) return;
+  state.authorTab = tab;
+  for (const b of canvas.querySelectorAll('[data-author-tab]')) {
+    b.classList.toggle('is-active', b.getAttribute('data-author-tab') === tab);
+  }
+  updateFilterVisibility();
+  resetList({ keepProfile: true });
+  loadMore();
 }
 
 async function loadDb() {
@@ -465,8 +634,14 @@ async function selectTweet(id) {
     const xUrl = `https://x.com/i/web/status/${encodeURIComponent(id)}`;
     $('ins-body').innerHTML = `
       <dl class="kv">
-        <dt>投稿者</dt><dd>${tweet.author_name ? esc(tweet.author_name) : ''} ${
-          tweet.author_username ? '<span class="muted">@' + esc(tweet.author_username) + '</span>' : ''
+        <dt>投稿者</dt><dd>${
+          tweet.author_username
+            ? `<button type="button" class="who-link" data-open-author="${esc(tweet.author_username)}">${
+                tweet.author_name ? esc(tweet.author_name) + ' ' : ''
+              }<span class="muted">@${esc(tweet.author_username)}</span></button>`
+            : tweet.author_name
+              ? esc(tweet.author_name)
+              : '—'
         }</dd>
         <dt>投稿</dt><dd>${esc(fmtDate(tweet.created_at))}</dd>
         <dt>取得</dt><dd>${esc(fmtDate(tweet.fetched_at))}</dd>
@@ -540,6 +715,33 @@ function lightboxStep(dir) {
 }
 
 async function onCanvasClick(e) {
+  const openAuthorBtn = e.target.closest('[data-open-author]');
+  if (openAuthorBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    openAuthor(openAuthorBtn.getAttribute('data-open-author'));
+    return;
+  }
+  const tabBtn = e.target.closest('[data-author-tab]');
+  if (tabBtn) {
+    e.preventDefault();
+    setAuthorTab(tabBtn.getAttribute('data-author-tab'));
+    return;
+  }
+  const feedBtn = e.target.closest('[data-author-feed]');
+  if (feedBtn) {
+    e.preventDefault();
+    state.author = feedBtn.getAttribute('data-author-feed');
+    setView('feed', { keepAuthor: true });
+    return;
+  }
+  const galBtn = e.target.closest('[data-author-gallery]');
+  if (galBtn) {
+    e.preventDefault();
+    state.author = galBtn.getAttribute('data-author-gallery');
+    setView('gallery', { keepAuthor: true });
+    return;
+  }
   const open = e.target.closest('[data-open]');
   if (open) {
     e.preventDefault();
@@ -608,7 +810,10 @@ function bind() {
   }
   const reload = debounce(() => {
     if (state.view === 'db') loadDb();
-    else {
+    else if (state.view === 'author') {
+      resetList({ keepProfile: true });
+      loadMore();
+    } else {
       resetList();
       loadMore();
     }
@@ -638,7 +843,7 @@ function bind() {
   $('gallery-size').addEventListener('input', (e) => {
     state.gallerySize = Number(e.target.value);
     localStorage.setItem('viewer.gallerySize', String(state.gallerySize));
-    if (state.view === 'gallery') restyleGallery();
+    if (state.view === 'gallery' || (state.view === 'author' && state.authorTab === 'media')) restyleGallery();
     else applyGallerySize();
   });
   $('error-type').addEventListener('change', (e) => {
@@ -656,10 +861,7 @@ function bind() {
   $('author-list').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-author]');
     if (!btn) return;
-    const name = btn.getAttribute('data-author');
-    state.author = state.author === name ? '' : name;
-    renderAuthors();
-    reload();
+    openAuthor(btn.getAttribute('data-author'));
   });
   canvas.addEventListener('click', onCanvasClick);
   $('ins-close').addEventListener('click', () => {
@@ -696,15 +898,35 @@ function bind() {
     if (!lightbox.open && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
       if (e.key === 'g') setView('gallery');
       if (e.key === 'f') setView('feed');
+      if (e.key === 'p') setView('authors');
       if (e.key === 'e') setView('errors');
       if (e.key === 'd') setView('db');
     }
   });
+  window.addEventListener('popstate', () => {
+    if (!applyLocation()) setView('feed');
+  });
+}
+
+function applyLocation() {
+  const h = decodeURIComponent((location.hash || '').replace(/^#/, ''));
+  const m = h.match(/^author\/(.+)$/);
+  if (m) {
+    openAuthor(m[1], { pushHash: false });
+    return true;
+  }
+  if (h === 'authors') {
+    if (state.view !== 'authors') setView('authors');
+    return true;
+  }
+  return false;
 }
 
 bind();
 loadMeta()
-  .then(() => setView('feed'))
+  .then(() => {
+    if (!applyLocation()) setView('feed');
+  })
   .catch((err) => {
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
   });

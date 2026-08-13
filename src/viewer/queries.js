@@ -50,22 +50,24 @@ function createViewerQueries(db) {
   );
 
   const stmtAuthors = db.prepare(`
-    SELECT author_username AS username, MAX(author_name) AS name, COUNT(*) AS c
+    SELECT author_username AS username, MAX(author_name) AS name, COUNT(*) AS c,
+           SUM(CASE WHEN has_media = 1 THEN 1 ELSE 0 END) AS with_media
     FROM tweets
     WHERE author_username IS NOT NULL AND author_username != ''
     GROUP BY author_username
     ORDER BY c DESC, username ASC
-    LIMIT ?
+    LIMIT ? OFFSET ?
   `);
 
   const stmtAuthorSearch = db.prepare(`
-    SELECT author_username AS username, MAX(author_name) AS name, COUNT(*) AS c
+    SELECT author_username AS username, MAX(author_name) AS name, COUNT(*) AS c,
+           SUM(CASE WHEN has_media = 1 THEN 1 ELSE 0 END) AS with_media
     FROM tweets
     WHERE author_username IS NOT NULL AND author_username != ''
       AND (author_username LIKE ? ESCAPE '\\' OR author_name LIKE ? ESCAPE '\\')
     GROUP BY author_username
     ORDER BY c DESC, username ASC
-    LIMIT ?
+    LIMIT ? OFFSET ?
   `);
 
   const stmtTables = db.prepare(`
@@ -95,12 +97,149 @@ function createViewerQueries(db) {
     };
   }
 
-  function listAuthors({ q = '', limit = 80 } = {}) {
+  function listAuthors({ q = '', limit = 80, offset = 0 } = {}) {
     const lim = clampInt(limit, 80, 1, 400);
+    const off = clampInt(offset, 0, 0, 1_000_000);
     const query = String(q || '').trim();
-    if (!query) return stmtAuthors.all(lim);
+    if (!query) {
+      const total = db
+        .prepare(
+          `SELECT COUNT(*) AS c FROM (
+             SELECT 1 FROM tweets
+             WHERE author_username IS NOT NULL AND author_username != ''
+             GROUP BY author_username
+           )`
+        )
+        .get().c;
+      return { total, limit: lim, offset: off, items: stmtAuthors.all(lim, off) };
+    }
     const like = `%${escapeLike(query)}%`;
-    return stmtAuthorSearch.all(like, like, lim);
+    const total = db
+      .prepare(
+        `SELECT COUNT(*) AS c FROM (
+           SELECT 1 FROM tweets
+           WHERE author_username IS NOT NULL AND author_username != ''
+             AND (author_username LIKE ? ESCAPE '\\' OR author_name LIKE ? ESCAPE '\\')
+           GROUP BY author_username
+         )`
+      )
+      .get(like, like).c;
+    return { total, limit: lim, offset: off, items: stmtAuthorSearch.all(like, like, lim, off) };
+  }
+
+  function parseAuthorFromJson(detailsJson) {
+    if (!detailsJson) return null;
+    try {
+      const rec = JSON.parse(detailsJson);
+      return rec.author && typeof rec.author === 'object' ? rec.author : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function getAuthor(username) {
+    const uname = String(username || '')
+      .replace(/^@/, '')
+      .trim();
+    if (!uname) return null;
+    const summary = db
+      .prepare(
+        `SELECT
+           author_username AS username,
+           MAX(author_name) AS name,
+           COUNT(*) AS tweets,
+           SUM(CASE WHEN has_media = 1 THEN 1 ELSE 0 END) AS with_media,
+           CAST(MIN(CAST(tweet_id AS INTEGER)) AS TEXT) AS oldest_id,
+           CAST(MAX(CAST(tweet_id AS INTEGER)) AS TEXT) AS newest_id
+         FROM tweets
+         WHERE author_username = ?
+         GROUP BY author_username`
+      )
+      .get(uname);
+    if (!summary) return null;
+
+    const oldest = db
+      .prepare(`SELECT tweet_id, created_at, text FROM tweets WHERE tweet_id = ?`)
+      .get(String(summary.oldest_id));
+    const newest = db
+      .prepare(`SELECT tweet_id, created_at, text, details_json FROM tweets WHERE tweet_id = ?`)
+      .get(String(summary.newest_id));
+
+    let profile = parseAuthorFromJson(newest?.details_json);
+    if (!profile || !profile.bio) {
+      const withBio = db
+        .prepare(
+          `SELECT details_json FROM tweets
+           WHERE author_username = ? AND details_json LIKE '%"bio"%'
+           ORDER BY CAST(tweet_id AS INTEGER) DESC LIMIT 1`
+        )
+        .get(uname);
+      profile = parseAuthorFromJson(withBio?.details_json) || profile;
+    }
+
+    const status = { successful: 0, failed: 0, no_media: 0, pending: 0 };
+    const statusRows = db
+      .prepare(
+        `SELECT COALESCE(ts.status, 'pending') AS status, COUNT(*) AS c
+         FROM tweets t
+         LEFT JOIN tweet_status ts ON ts.tweet_id = t.tweet_id
+         WHERE t.author_username = ?
+         GROUP BY COALESCE(ts.status, 'pending')`
+      )
+      .all(uname);
+    for (const r of statusRows) {
+      if (Object.prototype.hasOwnProperty.call(status, r.status)) status[r.status] = r.c;
+      else status[r.status] = r.c;
+    }
+
+    const media_types = db
+      .prepare(
+        `SELECT COALESCE(m.media_type, 'unknown') AS media_type, COUNT(*) AS c
+         FROM media_items m
+         JOIN tweets t ON t.tweet_id = m.tweet_id
+         WHERE t.author_username = ?
+         GROUP BY m.media_type
+         ORDER BY c DESC`
+      )
+      .all(uname);
+
+    const media_items = db
+      .prepare(
+        `SELECT COUNT(*) AS c FROM media_items m
+         JOIN tweets t ON t.tweet_id = m.tweet_id
+         WHERE t.author_username = ?`
+      )
+      .get(uname).c;
+
+    const errors = db
+      .prepare(
+        `SELECT COUNT(*) AS c FROM tweet_errors te
+         JOIN tweets t ON t.tweet_id = te.tweet_id
+         WHERE t.author_username = ?`
+      )
+      .get(uname).c;
+
+    const recent_media = listMedia({ author: uname, sort: 'newest', limit: 8 }).items;
+
+    return {
+      username: summary.username,
+      name: summary.name || profile?.name || summary.username,
+      bio: profile?.bio || null,
+      profile,
+      tweets: summary.tweets,
+      with_media: summary.with_media || 0,
+      media_items,
+      errors,
+      status,
+      media_types,
+      oldest: oldest
+        ? { tweet_id: oldest.tweet_id, created_at: oldest.created_at, text: oldest.text }
+        : null,
+      newest: newest
+        ? { tweet_id: newest.tweet_id, created_at: newest.created_at, text: newest.text }
+        : null,
+      recent_media,
+    };
   }
 
   function buildTweetWhere(filters) {
@@ -528,6 +667,7 @@ function createViewerQueries(db) {
   return {
     getStats,
     listAuthors,
+    getAuthor,
     listTweets,
     getTweet,
     listMedia,

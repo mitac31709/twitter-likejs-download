@@ -103,6 +103,20 @@ describe('viewer queries', () => {
     assert.equal(queries.listTweets({ mediaType: 'photo' }).items[0].tweet_id, '100');
   });
 
+  it('returns author profile stats and recent media', () => {
+    const author = queries.getAuthor('alice');
+    assert.equal(author.username, 'alice');
+    assert.equal(author.name, 'Alice');
+    assert.ok(author.tweets >= 1);
+    assert.equal(author.with_media, 1);
+    assert.equal(author.newest.tweet_id, '100');
+    assert.equal(author.recent_media.length, 1);
+    assert.equal(queries.getAuthor('nobody'), null);
+    const listed = queries.listAuthors({ limit: 10 });
+    assert.ok(listed.total >= 2);
+    assert.ok(listed.items.some((a) => a.username === 'alice'));
+  });
+
   it('sorts newest/oldest by tweet id even when created_at is Twitter text', () => {
     db.prepare(
       `INSERT INTO liked_tweets (tweet_id, sort_order, source, added_at) VALUES (?, ?, ?, ?)`
@@ -223,6 +237,9 @@ describe('viewer http', () => {
     assert.match(html, /いいねアーカイブ/);
     const media = await fetch(`${base}/media/100/AAA.jpg`);
     assert.equal(media.status, 200);
+    const author = await fetch(`${base}/api/authors/alice`).then((r) => r.json());
+    assert.equal(author.username, 'alice');
+    assert.equal(author.tweets, 1);
   });
 });
 
