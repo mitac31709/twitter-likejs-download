@@ -207,7 +207,7 @@ function renderStats() {
   if (!s) return;
   $('rail-stats').innerHTML = [
     ['いいね', s.liked],
-    ['取得済', s.tweets],
+    ['ツイート', s.tweets],
     ['成功', s.status.successful],
     ['失敗', s.status.failed],
     ['未処理', s.pending],
@@ -282,6 +282,11 @@ function mediaGrid(files, tweetId, author) {
   return `<div class="media-grid n${n}">${cells.join('')}</div>`;
 }
 
+function avatarHtml(name, username) {
+  const initial = String(name || username || '?').slice(0, 1).toUpperCase();
+  return `<div class="avatar" aria-hidden="true">${esc(initial)}</div>`;
+}
+
 function feedCardHtml(t) {
   const sel = t.tweet_id === state.selectedId ? ' is-selected' : '';
   const name = t.author_name || t.author_username || '(未取得)';
@@ -289,15 +294,18 @@ function feedCardHtml(t) {
   const who = t.author_username
     ? `<button type="button" class="who-link" data-open-author="${esc(t.author_username)}"><span class="who-name">${esc(
         name
-      )}</span><span> ${esc(user)}</span></button>`
+      )}</span><span>${esc(user)}</span></button>`
     : `<div class="who">${esc(name)}<span>${esc(user)}</span></div>`;
   return `<article class="card${sel}" data-id="${esc(t.tweet_id)}">
-        <div class="card-head">
-          ${who}
-          <div class="meta">${statusBadge(t.status, t.error_type)}<span>${esc(fmtDate(t.created_at))}</span></div>
+        ${avatarHtml(t.author_name, t.author_username)}
+        <div class="card-main">
+          <div class="card-head">
+            ${who}
+            <div class="meta">${statusBadge(t.status, t.error_type)}<span>${esc(fmtDate(t.created_at))}</span></div>
+          </div>
+          <div class="text">${esc(t.text || '')}</div>
+          ${mediaGrid(t.files, t.tweet_id, t.author_username)}
         </div>
-        <div class="text">${esc(t.text || '')}</div>
-        ${mediaGrid(t.files, t.tweet_id, t.author_username)}
       </article>`;
 }
 

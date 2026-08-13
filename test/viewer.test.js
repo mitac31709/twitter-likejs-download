@@ -239,6 +239,8 @@ describe('viewer http', () => {
     assert.match(html, /いいねアーカイブ/);
     assert.match(html, /mobile-tabs/);
     assert.match(html, /menu-toggle/);
+    assert.match(html, /1DA1F2|bird/);
+    assert.match(html, /favicon\.ico/);
     const media = await fetch(`${base}/media/100/AAA.jpg`);
     assert.equal(media.status, 200);
     const author = await fetch(`${base}/api/authors/alice`).then((r) => r.json());
