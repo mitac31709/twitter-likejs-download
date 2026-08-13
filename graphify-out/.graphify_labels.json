@@ -29,7 +29,7 @@
   "27": "Script Check",
   "28": "state-store.test.js",
   "29": "twitter-likejs-download",
-  "30": "redownload-status-only.js",
+  "30": "scraper-provider.js",
   "31": "media-check-and-download.js",
   "32": "capture-likes-api-spec-playwright.js",
   "33": "package.json",
@@ -38,8 +38,8 @@
   "36": "migrations.js",
   "37": "likes-sync.js",
   "38": "fetch-likes-playwright.js",
-  "39": "fetch-likes-rettiwt.js",
+  "39": "redownload-status-only.js",
   "40": "export-cookie-from-playwright.js",
-  "41": "inspectBoundarySearch",
-  "42": "playwright-auth.js"
+  "41": "download-tweets.js",
+  "42": "paths.js"
 }

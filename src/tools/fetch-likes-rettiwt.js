@@ -29,8 +29,7 @@ const {
   loadCheckpoint,
   saveCheckpoint,
   resolveBoundarySequence,
-  inspectBoundarySearch,
-  logBoundaryDebug,
+  findBoundaryCutoff,
   printFirstRunWarning,
   writeDiffOutputs,
   insertLikedTweets,
@@ -130,12 +129,8 @@ async function collectNewTweetIdsViaApi(
       }
       return null;
     }
-    const { hit, debug } = inspectBoundarySearch(acc, seq);
-    if (!hit) {
-      if (batches === 1 || batches % 5 === 0) logBoundaryDebug(debug, { phase: 'progress' });
-      return null;
-    }
-    logBoundaryDebug(debug, { phase: 'hit' });
+    const hit = findBoundaryCutoff(acc, seq);
+    if (!hit) return null;
     const raw = acc.slice(0, hit.cutoffIndex);
     const orderedNew = raw.slice(0, maxToCollect);
     return {
@@ -188,7 +183,6 @@ async function collectNewTweetIdsViaApi(
       batches,
     };
   }
-  if (seq.length) logBoundaryDebug(inspectBoundarySearch(acc, seq).debug, { phase: 'miss' });
   return {
     orderedNew: acc.slice(0, maxToCollect),
     foundBoundary: false,
@@ -220,9 +214,6 @@ async function main() {
   } else {
     printFirstRunWarning({ viaApi: true });
   }
-  if (savedTop5.length) {
-    logSticky(`[境界debug] ソース=${boundarySource || 'なし'} ID: ${savedTop5.join(' ')}`);
-  }
 
   const maxToCollect = resolveMaxToCollect(args, boundaryTweetId);
 
@@ -244,8 +235,7 @@ async function main() {
 
   const scanIds = topBatch.slice(0, Math.max(40, CHECKPOINT_TOP_COUNT));
   if (savedTop5.length >= 2) {
-    const { hit, debug } = inspectBoundarySearch(scanIds, savedTop5);
-    logBoundaryDebug(debug, { phase: hit && hit.cutoffIndex === 0 ? 'hit' : 'start' });
+    const hit = findBoundaryCutoff(scanIds, savedTop5);
     if (hit && hit.cutoffIndex === 0) {
       logSticky(
         `いいね欄先頭とチェックポイント（先頭 ${CHECKPOINT_TOP_COUNT} 件のうち同じ順番で ${hit.matchedCount} 件が合致）: 新しい差分はありません。`

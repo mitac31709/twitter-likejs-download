@@ -55,8 +55,8 @@
     "semantic_hash": ""
   },
   "src/lib/likes-sync.js": {
-    "mtime": 1786639346.4899797,
-    "ast_hash": "f237a52a4d4a9fdced89676504a3d023",
+    "mtime": 1786639843.4326963,
+    "ast_hash": "fe19c0d5f402a6798a0e4d670d86db83",
     "semantic_hash": ""
   },
   "src/lib/media-download.js": {
@@ -140,8 +140,8 @@
     "semantic_hash": ""
   },
   "src/likes/fetch-likes-playwright.js": {
-    "mtime": 1786638740.1669562,
-    "ast_hash": "5d8e955b6fd85d3fe8055e751eeb941c",
+    "mtime": 1786639830.7965355,
+    "ast_hash": "053f2fc8d58b06a42b15d3dbf4f18daa",
     "semantic_hash": ""
   },
   "src/pipeline/check-success-fail.js": {
@@ -185,13 +185,13 @@
     "semantic_hash": ""
   },
   "src/tools/fetch-likes-api-direct.js": {
-    "mtime": 1786638740.0493314,
-    "ast_hash": "25ace022fd012eaccacf8c75466e9ea6",
+    "mtime": 1786639815.059646,
+    "ast_hash": "b3b4fc1988f639e0e902951a2cdd0eb6",
     "semantic_hash": ""
   },
   "src/tools/fetch-likes-rettiwt.js": {
-    "mtime": 1786638740.0872989,
-    "ast_hash": "213adc9d4aeee36fe5896052a8d552e2",
+    "mtime": 1786639824.1469119,
+    "ast_hash": "4bde6e46b57deff053f607f5fd0dbed9",
     "semantic_hash": ""
   },
   "user-analysis/analyze-downloads-format.js": {

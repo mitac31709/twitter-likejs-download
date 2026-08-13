@@ -277,80 +277,6 @@ function findBoundaryCutoff(arr, boundarySeq, options = {}) {
   return inspectBoundarySearch(arr, boundarySeq, options).hit;
 }
 
-function formatIdList(ids, limit = 40) {
-  const list = (ids || []).map(String);
-  if (list.length <= limit) return list.join(' ');
-  return `${list.slice(0, limit).join(' ')} …(+${list.length - limit})`;
-}
-
-function formatBoundaryDebug(debug, { phase = 'progress' } = {}) {
-  if (!debug) return [];
-  const lines = [];
-  const reasonJa = {
-    exact: '完全連続一致（正順）',
-    exact_reverse: '完全連続一致（逆順）',
-    ordered: '順序一致（正順・必要件数に到達）',
-    ordered_reverse: '順序一致（逆順・必要件数に到達）',
-    seq_empty: 'チェックポイント列が空',
-    too_few_present: '一覧に出てくるチェックポイント ID が足りない',
-    order_broken: '出現はしているが順番が崩れている',
-    gap_split: `隣り合う一致の間隔が maxGap=${debug.maxGap} を超えて窓が切れた`,
-    span_split: `一致の広がりが maxSpan=${debug.maxSpan} を超えて窓が削られた`,
-    below_min: '必要件数に届かない',
-  };
-  const dir = debug.direction === 'reverse' ? '逆順' : '正順';
-  lines.push(
-    `[境界debug] ${phase} 向き=${dir} 取得=${debug.arrLen} 保持=${debug.seqLen} 必要=${debug.minMatches} 出現=${debug.present.length} 順序(間隔無視)=${debug.unconstrainedCount} 最良窓=${debug.bestWindowCount} gap切=${debug.gapRestarts} span削=${debug.spanTrims}`
-  );
-  lines.push(`[境界debug] 判定: ${reasonJa[debug.reason] || debug.reason}`);
-  if (debug.otherDirection) {
-    const od = debug.otherDirection;
-    lines.push(
-      `[境界debug] 他方向(${od.direction === 'reverse' ? '逆順' : '正順'}): 順序=${od.unconstrainedCount} 最良窓=${od.bestWindowCount} 判定=${reasonJa[od.reason] || od.reason}`
-    );
-  }
-  if (phase === 'start' || phase === 'miss' || phase === 'hit') {
-    const shown = debug.seqIdsOriginal || debug.seqIds;
-    lines.push(`[境界debug] チェックポイント: ${formatIdList(shown)}`);
-    if (debug.direction === 'reverse') {
-      lines.push(`[境界debug] 照合列(逆順): ${formatIdList(debug.seqIds)}`);
-    }
-    if (debug.missing.length) lines.push(`[境界debug] 未出現: ${formatIdList(debug.missing)}`);
-    if (debug.present.length) {
-      lines.push(
-        `[境界debug] 出現位置: ${debug.present
-          .map((p) => `${p.id}@${p.arrIndex}(seq#${p.seqIndex})`)
-          .join(' ')}`
-      );
-    }
-    if (debug.unconstrained.length) {
-      lines.push(
-        `[境界debug] 順序一致: ${debug.unconstrained
-          .map((p) => `${p.id}@${p.arrIndex}`)
-          .join(' ')}`
-      );
-    }
-    if (debug.bestWindow.length) {
-      const w = debug.bestWindow;
-      lines.push(
-        `[境界debug] 最良窓: ${w[0].arrIndex}..${w[w.length - 1].arrIndex} ${w
-          .map((p) => p.id)
-          .join(' ')}`
-      );
-    }
-    if (debug.hit) {
-      lines.push(
-        `[境界debug] 切れ目 arr[${debug.hit.cutoffIndex}] mode=${debug.hit.mode} matched=${debug.hit.matchedCount}`
-      );
-    }
-  }
-  return lines;
-}
-
-function logBoundaryDebug(debug, extra = {}) {
-  for (const line of formatBoundaryDebug(debug, extra)) logSticky(line);
-}
-
 async function resolveBoundarySequence(checkpoint) {
   const { checkpointTopCount } = likesDefaults();
   let top5 = Array.isArray(checkpoint?.topTweetIds5)
@@ -470,8 +396,6 @@ module.exports = {
   indexOfSubsequence,
   findBoundaryCutoff,
   inspectBoundarySearch,
-  formatBoundaryDebug,
-  logBoundaryDebug,
   resolveBoundarySequence,
   printFirstRunWarning,
   buildLikeExportItems,
