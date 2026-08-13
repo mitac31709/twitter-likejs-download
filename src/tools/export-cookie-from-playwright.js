@@ -49,14 +49,18 @@ function parseArgs(argv) {
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--headless') out.headless = true;
-    else if (a === '--rettiwt') out.rettiwt = true;
+    else if (a === '--rettiwt' || a === '--rettiwt=true') out.rettiwt = true;
     else if (a === '--skip-env') out.skipEnv = true;
     else if (a.startsWith('--output=')) out.output = path.resolve(a.slice('--output='.length));
     else if (a === '--output' && argv[i + 1]) out.output = path.resolve(argv[++i]);
     else if (a.startsWith('--rettiwt-output=')) {
       out.rettiwt = true;
       out.rettiwtOutput = path.resolve(a.slice('--rettiwt-output='.length));
-    } else if (a === '--help' || a === '-h') out.help = true;
+    }     else if (a === '--help' || a === '-h') out.help = true;
+  }
+  // npm 11 は `npm run auth:cookie -- --rettiwt` の --rettiwt を npm config として食べる。
+  if (process.env.npm_config_rettiwt === 'true' || process.env.npm_config_rettiwt === '') {
+    out.rettiwt = true;
   }
   return out;
 }
@@ -66,6 +70,7 @@ function printHelp() {
 
 使い方:
   npm run auth:cookie
+  npm run auth:cookie:rettiwt
   node src/tools/export-cookie-from-playwright.js [options]
 
 オプション:

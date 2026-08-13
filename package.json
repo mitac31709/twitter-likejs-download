@@ -16,6 +16,7 @@
     "twitter:spike": "node src/cli/twitter-lib-spike.js",
     "add-exif": "node src/tools/add-exif-to-images.js",
     "auth:cookie": "node src/tools/export-cookie-from-playwright.js",
+    "auth:cookie:rettiwt": "node src/tools/export-cookie-from-playwright.js --rettiwt",
     "likes:playwright": "node src/likes/fetch-likes-playwright.js",
     "likes:rettiwt": "node src/tools/fetch-likes-rettiwt.js",
     "likes:export-rettiwt-key": "node src/tools/export-rettiwt-key-from-playwright.js",

@@ -391,7 +391,7 @@ async function fetchLikesPage({
       const body = await res.text();
       const hint =
         res.status === 401
-          ? '\n認証に失敗しました。API キーの再生成を試してください: node export-rettiwt-key-from-playwright.js'
+          ? '\n認証に失敗しました。API キーの再生成を試してください: npm run likes:export-rettiwt-key'
           : res.status === 429
             ? '\nレート制限に到達しました。--delay-ms を増やすか、時間を空けて再実行してください。'
           : '';

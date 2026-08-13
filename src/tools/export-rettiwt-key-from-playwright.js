@@ -105,7 +105,21 @@ async function main() {
     } else {
       await fs.writeFile(args.output, apiKey, 'utf8');
       console.log(`Rettiwt API キーを書き込みました: ${args.output}`);
-      console.log('config.json の twitterCredentials に例: "rettiwtApiKeyFile": "rettiwt-api-key.txt"');
+      const relKey = path.relative(paths.ROOT, args.output) || path.basename(args.output);
+      const envPath = paths.ENV_FILE;
+      if (await fs.pathExists(envPath)) {
+        const content = await fs.readFile(envPath, 'utf8');
+        if (!/^\s*RETTIWT_API_KEY_FILE\s*=/m.test(content) && !/^\s*RETTIWT_API_KEY\s*=/m.test(content)) {
+          await fs.appendFile(
+            envPath,
+            `\n# Rettiwt 補助キー\nRETTIWT_API_KEY_FILE=${relKey.replace(/\\/g, '/')}\n`,
+            'utf8'
+          );
+          console.log(`.env に RETTIWT_API_KEY_FILE=${relKey.replace(/\\/g, '/')} を追加しました`);
+        }
+      } else {
+        console.log(`.env に RETTIWT_API_KEY_FILE=${relKey.replace(/\\/g, '/')} を書いてください`);
+      }
     }
   } finally {
     await context.close();
