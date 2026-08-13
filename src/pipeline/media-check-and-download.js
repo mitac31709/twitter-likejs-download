@@ -212,7 +212,7 @@ async function processTweetDir(ctx, tweetId, failedMedia) {
               console.log(`失敗: ${media.image} - ${e.message}`);
               errorCount++;
               recordMediaDownloadFailure(filename, e);
-              const errorType = determineErrorType(e);
+              const errorType = determineErrorType(e, '', 'media');
               const errorDetails = {
                 url: media.image,
                 message: e.message,
@@ -272,7 +272,7 @@ async function processTweetDir(ctx, tweetId, failedMedia) {
                   console.log(`失敗: ${url} - ${e.message}`);
                   errorCount++;
                   recordMediaDownloadFailure(filename, e);
-                  const errorType = determineErrorType(e);
+                  const errorType = determineErrorType(e, '', 'media');
                   const errorDetails = {
                     url,
                     message: e.message,
@@ -331,7 +331,7 @@ async function processTweetDir(ctx, tweetId, failedMedia) {
                     console.log(`失敗: ${media.cover} - ${e.message}`);
                     errorCount++;
                     recordMediaDownloadFailure(coverName, e);
-                    const errorType = determineErrorType(e);
+                    const errorType = determineErrorType(e, '', 'media');
                     const errorDetails = {
                       url: media.cover,
                       message: e.message,

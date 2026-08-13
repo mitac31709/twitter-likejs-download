@@ -20,6 +20,7 @@ function printUsage() {
   clear-all               - 全エラー詳細のみクリア（failed ステータスは残る）
   retry <tweetId>         - 特定のツイートを再試行可能にする（error / failed / メディア失敗をクリア）
   retry-all               - 全 failed（とエラー付き）を再試行可能にする
+  reclassify              - 既存エラーを現行ルールで再分類
   type <errorType>        - 特定のエラータイプのツイートを表示
   help                    - このヘルプを表示
 
@@ -109,6 +110,17 @@ function retryTweet(state, tweetId) {
   }
 }
 
+function printReclassifyResult(result) {
+  if (!result.changed) {
+    console.log('再分類の対象はありません（現行ルールと一致）');
+    return;
+  }
+  console.log(`既存エラーを再分類しました: ${result.changed} 件`);
+  for (const [fromTo, n] of Object.entries(result.moved)) {
+    console.log(`  ${fromTo}: ${n} 件`);
+  }
+}
+
 function retryAllFailed(state) {
   const result = state.prepareAllFailedForRetry();
   if (!result.retryable) {
@@ -175,9 +187,14 @@ async function main() {
       case 'list':
         listErrors(ctx.state);
         break;
-      case 'summary':
+      case 'summary': {
+        const reclassified = ctx.state.reclassifyErrors();
+        if (reclassified.changed > 0) {
+          printReclassifyResult(reclassified);
+        }
         ctx.state.printErrorSummary();
         break;
+      }
       case 'clear':
         clearError(ctx.state, args[1]);
         break;
@@ -189,6 +206,10 @@ async function main() {
         break;
       case 'retry-all':
         retryAllFailed(ctx.state);
+        break;
+      case 'reclassify':
+        printReclassifyResult(ctx.state.reclassifyErrors());
+        ctx.state.printErrorSummary();
         break;
       case 'type':
         showErrorsByType(ctx.state, args[1]);

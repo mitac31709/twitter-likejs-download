@@ -73,6 +73,10 @@ class ErrorManager {
   prepareAllFailedForRetry() {
     return this._store.prepareAllFailedForRetry();
   }
+
+  reclassifyErrors() {
+    return this._store.reclassifyErrors();
+  }
 }
 
 module.exports = {

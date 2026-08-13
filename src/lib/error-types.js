@@ -8,42 +8,103 @@ const ERROR_TYPES = {
   MEDIA_DOWNLOAD_FAILED: 'media_download_failed',
   RATE_LIMIT: 'rate_limit',
   AUTH_ERROR: 'auth_error',
+  CONFIG_ERROR: 'config_error',
   NETWORK_ERROR: 'network_error',
   UNKNOWN_ERROR: 'unknown_error',
   NOT_FOUND: 'not_found',
 };
 
-function determineErrorType(error, output = '') {
-  const errorMessage = error?.message || String(error || '');
-  const fullMessage = errorMessage + ' ' + output;
+function collectErrorText(error, output = '') {
+  const parts = [
+    error?.message,
+    output,
+    error?.code,
+    typeof error === 'string' ? error : '',
+  ];
+  return parts.filter(Boolean).join(' ').toLowerCase();
+}
 
-  if (error?.isDmca || fullMessage.includes('DMCA') || fullMessage.includes('placeholder redirect')) {
+function inferClassifyContext(details = {}) {
+  if (details.mediaType || details.filename || details.filePath) return 'media';
+  if (details.provider != null || details.tweetUrl) return 'tweet';
+  return '';
+}
+
+/**
+ * @param {Error|string|null} error
+ * @param {string} [output]
+ * @param {'tweet'|'media'|''} [context]
+ */
+function determineErrorType(error, output = '', context = '') {
+  const text = collectErrorText(error, output);
+  const status = Number(error?.statusCode);
+  const hasStatus = Number.isFinite(status) && status > 0;
+
+  if (error?.isDmca || text.includes('dmca') || text.includes('placeholder redirect')) {
     return ERROR_TYPES.MEDIA_403;
   }
-  if (fullMessage.includes('404') || fullMessage.includes('Not Found')) {
-    return ERROR_TYPES.MEDIA_404;
-  }
-  if (fullMessage.includes('403') || fullMessage.includes('Forbidden')) {
-    return ERROR_TYPES.MEDIA_403;
-  }
-  if (fullMessage.includes('429') || fullMessage.includes('Too Many Requests') || fullMessage.includes('Rate limit')) {
+  if (
+    status === 429 ||
+    text.includes('429') ||
+    text.includes('too many requests') ||
+    text.includes('rate limit')
+  ) {
     return ERROR_TYPES.RATE_LIMIT;
   }
   if (
-    fullMessage.includes('Authentication failed') ||
-    fullMessage.includes('Unauthorized') ||
-    fullMessage.includes('Login failed')
+    status === 401 ||
+    text.includes('unauthorized') ||
+    text.includes('authentication failed') ||
+    text.includes('login failed') ||
+    text.includes('cookie 認証に失敗') ||
+    text.includes('auth_token / ct0') ||
+    text.includes('twitter_cookie')
   ) {
     return ERROR_TYPES.AUTH_ERROR;
   }
-  if (fullMessage.includes('ENOTFOUND') || fullMessage.includes('ECONNREFUSED') || fullMessage.includes('ETIMEDOUT')) {
+  if (
+    text.includes('tweet not found') ||
+    text.includes('tweet unavailable') ||
+    text.includes('tweet payload incomplete')
+  ) {
+    return ERROR_TYPES.NOT_FOUND;
+  }
+  if (
+    text.includes('rettiwt_api_key') ||
+    text.includes('rettiwt-api がインストール')
+  ) {
+    return ERROR_TYPES.CONFIG_ERROR;
+  }
+  if (status === 404 || text.includes('404') || /\bnot found\b/.test(text)) {
+    return ERROR_TYPES.MEDIA_404;
+  }
+  if (status === 403 || text.includes('403') || text.includes('forbidden')) {
+    return ERROR_TYPES.MEDIA_403;
+  }
+  if (
+    error?.isTimeout ||
+    text.includes('enotfound') ||
+    text.includes('econnrefused') ||
+    text.includes('etimedout') ||
+    text.includes('econnreset') ||
+    text.includes('socket hang up') ||
+    text.includes('request timeout') ||
+    text.includes('network')
+  ) {
     return ERROR_TYPES.NETWORK_ERROR;
   }
-  if (fullMessage.includes('JSON') || fullMessage.includes('parse')) {
+  if (
+    (text.includes('json') && text.includes('parse')) ||
+    text.includes('unexpected token') ||
+    text.includes('unexpected end of json')
+  ) {
     return ERROR_TYPES.JSON_PARSE_ERROR;
   }
-  if (fullMessage.includes('download') || fullMessage.includes('Failed to get')) {
+  if (context === 'media' || (hasStatus && status >= 400) || text.includes('failed to get')) {
     return ERROR_TYPES.MEDIA_DOWNLOAD_FAILED;
+  }
+  if (context === 'tweet') {
+    return ERROR_TYPES.DOWNLOAD_FAILED;
   }
   return ERROR_TYPES.UNKNOWN_ERROR;
 }
@@ -61,5 +122,6 @@ function formatErrorListItem(row) {
 module.exports = {
   ERROR_TYPES,
   determineErrorType,
+  inferClassifyContext,
   formatErrorListItem,
 };

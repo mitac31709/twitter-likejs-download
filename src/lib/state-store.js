@@ -6,7 +6,7 @@ const { createTweetErrorsRepo } = require('./repositories/tweet-errors');
 const { createTweetsRepo } = require('./repositories/tweets');
 const { createMediaRepo } = require('./repositories/media');
 const { createCheckpointRepo } = require('./repositories/checkpoint');
-const { ERROR_TYPES, determineErrorType, formatErrorListItem } = require('./error-types');
+const { ERROR_TYPES, determineErrorType, formatErrorListItem, inferClassifyContext } = require('./error-types');
 
 /**
  * Unified persistent-state facade over SQLite repositories.
@@ -100,6 +100,33 @@ function createStateStore(dbOrFactory) {
     })();
   }
 
+  function reclassifyErrors() {
+    const conn = dbFactory();
+    const rows = errors.getAllErrors();
+    const update = conn.prepare('UPDATE tweet_errors SET error_type = ? WHERE tweet_id = ?');
+    const moved = {};
+    let changed = 0;
+    const tx = conn.transaction(() => {
+      for (const row of rows) {
+        const details = row.details_json ? JSON.parse(row.details_json) : {};
+        const msg = details.message || '';
+        const fake = new Error(msg);
+        if (details.statusCode) fake.statusCode = details.statusCode;
+        if (details.isTimeout) fake.isTimeout = true;
+        if (details.isDmca) fake.isDmca = true;
+        const next = determineErrorType(fake, msg, inferClassifyContext(details));
+        if (next && next !== row.error_type) {
+          update.run(next, row.tweet_id);
+          const key = `${row.error_type} → ${next}`;
+          moved[key] = (moved[key] || 0) + 1;
+          changed++;
+        }
+      }
+    });
+    tx();
+    return { changed, moved };
+  }
+
   function printErrorSummary() {
     const stats = errors.getStatistics();
     console.log('\n=== エラー統計 ===');
@@ -140,6 +167,7 @@ function createStateStore(dbOrFactory) {
     getErrorList,
     getErrorStatistics: () => errors.getStatistics(),
     printErrorSummary,
+    reclassifyErrors,
     prepareTweetForRetry,
     prepareAllFailedForRetry,
     ERROR_TYPES,

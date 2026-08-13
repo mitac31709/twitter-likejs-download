@@ -49,6 +49,12 @@ function createTweetErrorsRepo(dbFactory = getDb) {
     db().prepare('DELETE FROM tweet_errors').run();
   }
 
+  function updateErrorType(tweetId, errorType) {
+    db()
+      .prepare('UPDATE tweet_errors SET error_type = ? WHERE tweet_id = ?')
+      .run(errorType, String(tweetId));
+  }
+
   function getStatistics() {
     const rows = db().prepare('SELECT error_type, updated_at FROM tweet_errors').all();
     const stats = { total_errors: rows.length, by_type: {}, by_date: {} };
@@ -88,6 +94,7 @@ function createTweetErrorsRepo(dbFactory = getDb) {
     upsertError,
     removeError,
     clearAllErrors,
+    updateErrorType,
     getStatistics,
     importFromJsonFile,
   };

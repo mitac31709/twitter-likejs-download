@@ -83,6 +83,18 @@ describe('state-store', () => {
     assert.ok(state.media.getFailure('1', 'keep.jpg'));
   });
 
+  it('reclassifyErrors updates unknown_error tweet-not-found to not_found', () => {
+    state.addError('7', ERROR_TYPES.UNKNOWN_ERROR, {
+      message: 'twitter-scraper: Tweet not found | rettiwt: RETTIWT_API_KEY が未設定です',
+      tweetId: '7',
+      tweetUrl: 'https://twitter.com/i/web/status/7',
+      provider: 'none',
+    });
+    const result = state.reclassifyErrors();
+    assert.equal(result.changed, 1);
+    assert.equal(state.getError('7').type, ERROR_TYPES.NOT_FOUND);
+  });
+
   it('inserts liked tweets and checkpoint', () => {
     const added = state.liked.insertLikedTweets(['100', '200'], 'test');
     assert.equal(added, 2);

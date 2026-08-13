@@ -85,7 +85,7 @@ async function downloadTweet(ctx, tweetId, retryCount = 0) {
 
       state.addError(
         tweetId,
-        determineErrorType(new Error(message), message) || ERROR_TYPES.DOWNLOAD_FAILED,
+        determineErrorType(new Error(message), message, 'tweet') || ERROR_TYPES.DOWNLOAD_FAILED,
         {
           message,
           tweetId,
@@ -115,7 +115,7 @@ async function downloadTweet(ctx, tweetId, retryCount = 0) {
     return { success: hasMedia, noMedia: !hasMedia, rateLimit: false, authError: false, output: '' };
   } catch (e) {
     const message = e.message || String(e);
-    state.addError(tweetId, determineErrorType(e) || ERROR_TYPES.DOWNLOAD_FAILED, {
+    state.addError(tweetId, determineErrorType(e, '', 'tweet') || ERROR_TYPES.DOWNLOAD_FAILED, {
       message,
       tweetId,
       tweetUrl,
