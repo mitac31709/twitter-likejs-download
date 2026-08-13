@@ -59,6 +59,7 @@ const state = {
   total: 0,
   items: [],
   loading: false,
+  loadToken: 0,
   done: false,
   selectedId: null,
   tweet: null,
@@ -185,7 +186,36 @@ function queryString(extra = {}) {
   return p.toString();
 }
 
+function setAppStatus(text, { busy = false } = {}) {
+  const el = $('result-count');
+  if (el) {
+    el.textContent = text || '';
+    el.classList.toggle('is-busy', busy);
+  }
+  document.body.classList.toggle('is-busy', busy);
+  if (canvas) canvas.setAttribute('aria-busy', busy ? 'true' : 'false');
+}
+
+function showListLoading({ keepProfile = false } = {}) {
+  setAppStatus('読み込み中…', { busy: true });
+  if (keepProfile && canvas.querySelector('.profile')) {
+    canvas.querySelector('.feed')?.remove();
+    canvas.querySelector('.gallery')?.remove();
+    canvas.querySelector('.author-grid')?.remove();
+    canvas.querySelector('#load-more')?.remove();
+    canvas.querySelector('.list-loading')?.remove();
+    canvas.insertAdjacentHTML(
+      'beforeend',
+      '<div class="empty is-loading list-loading">読み込み中…</div>'
+    );
+    return;
+  }
+  canvas.innerHTML = '<div class="empty is-loading">読み込み中…</div>';
+}
+
 function resetList({ keepProfile = false } = {}) {
+  state.loadToken += 1;
+  state.loading = false;
   state.offset = 0;
   state.rendered = 0;
   state.items = [];
@@ -196,6 +226,7 @@ function resetList({ keepProfile = false } = {}) {
     canvas.querySelector('.gallery')?.remove();
     canvas.querySelector('.author-grid')?.remove();
     canvas.querySelector('#load-more')?.remove();
+    canvas.querySelector('.list-loading')?.remove();
   }
 }
 
@@ -267,7 +298,23 @@ function renderAuthors() {
 async function loadMore() {
   if (state.loading || state.done) return;
   if (state.view === 'db') return;
+  const token = state.loadToken;
   state.loading = true;
+  const isFirstPage = state.offset === 0;
+  if (isFirstPage) {
+    setAppStatus('読み込み中…', { busy: true });
+    if (
+      !canvas.querySelector('.empty.is-loading') &&
+      !canvas.querySelector('.feed, .gallery, .author-grid, table.data')
+    ) {
+      showListLoading({ keepProfile: state.view === 'author' && !!state.profile });
+    }
+  } else {
+    setAppStatus(
+      `${state.items.length.toLocaleString()} / ${state.total.toLocaleString()} 件 · 読み込み中…`,
+      { busy: true }
+    );
+  }
   setLoadMoreStatus('読み込み中…');
   try {
     const limit = state.view === 'gallery' || (state.view === 'author' && state.authorTab === 'media') ? 80 : 40;
@@ -279,18 +326,29 @@ async function loadMore() {
     else if (state.view === 'author' && state.authorTab === 'media') data = await api(`/api/media?${qs}`);
     else if (state.view === 'author') data = await api(`/api/tweets?${qs}`);
     else data = await api(`/api/errors?${qs}`);
+    if (token !== state.loadToken) return;
     const batch = data.items || [];
     state.total = data.total;
     state.items = state.items.concat(batch);
     state.offset += batch.length;
     state.done = state.offset >= state.total || batch.length === 0;
-    $('result-count').textContent = `${state.items.length.toLocaleString()} / ${state.total.toLocaleString()} 件`;
+    canvas.querySelector('.list-loading')?.remove();
+    if (isFirstPage && canvas.querySelector('.empty.is-loading') && !canvas.querySelector('.profile')) {
+      canvas.innerHTML = '';
+    }
+    setAppStatus(`${state.items.length.toLocaleString()} / ${state.total.toLocaleString()} 件`);
     appendNewItems();
   } catch (err) {
+    if (token !== state.loadToken) return;
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
     state.done = true;
+    setAppStatus('読み込みに失敗しました');
   } finally {
+    if (token !== state.loadToken) return;
     state.loading = false;
+    document.body.classList.remove('is-busy');
+    canvas.setAttribute('aria-busy', 'false');
+    $('result-count')?.classList.remove('is-busy');
     setLoadMoreStatus(state.done ? (state.items.length ? 'すべて読み込みました' : '') : '下にスクロールで続きを表示');
   }
 }
@@ -722,9 +780,11 @@ function setView(view, { keepAuthor = false } = {}) {
     history.pushState({ view }, '', location.pathname + location.search);
   }
   if (view === 'db') {
+    setAppStatus('読み込み中…', { busy: true });
+    canvas.innerHTML = '<div class="empty is-loading">読み込み中…</div>';
     loadDb();
   } else {
-    canvas.innerHTML = '<div class="empty">読み込み中…</div>';
+    showListLoading();
     loadMore();
   }
 }
@@ -744,10 +804,11 @@ async function openAuthor(username, { pushHash = true } = {}) {
   setRailOpen(false);
   setFiltersOpen(false);
   resetList();
-  canvas.innerHTML = '<div class="empty">読み込み中…</div>';
+  showListLoading();
   try {
     state.profile = await api(`/api/authors/${encodeURIComponent(uname)}`);
     canvas.innerHTML = `${profileHtml(state.profile)}<div class="feed"></div><div class="load-more" id="load-more"></div>`;
+    setAppStatus('読み込み中…', { busy: true });
     if (pushHash) {
       const next = `#author/${encodeURIComponent(uname)}`;
       if (location.hash !== next) history.pushState({ view: 'author', username: uname }, '', next);
@@ -755,6 +816,7 @@ async function openAuthor(username, { pushHash = true } = {}) {
     loadMore();
   } catch (err) {
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+    setAppStatus('読み込みに失敗しました');
   }
 }
 
@@ -766,6 +828,7 @@ function setAuthorTab(tab) {
   }
   updateFilterVisibility();
   resetList({ keepProfile: true });
+  showListLoading({ keepProfile: true });
   loadMore();
 }
 
@@ -884,17 +947,21 @@ function inspectorMediaHtml(tweet) {
 }
 
 async function loadDb() {
+  setAppStatus('読み込み中…', { busy: true });
   try {
     const data = await api('/api/tables');
     state.tables = data.items || [];
     if (!state.tableName && state.tables[0]) state.tableName = state.tables[0].name;
     if (state.tableName) {
       state.tablePage = await api(`/api/tables/${encodeURIComponent(state.tableName)}?${queryString({ limit: 80, offset: 0, q: state.q })}`);
-      $('result-count').textContent = `${state.tablePage.total.toLocaleString()} 行`;
+      setAppStatus(`${state.tablePage.total.toLocaleString()} 行`);
+    } else {
+      setAppStatus('');
     }
     renderDb();
   } catch (err) {
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+    setAppStatus('読み込みに失敗しました');
   }
 }
 
@@ -1148,9 +1215,11 @@ function bind() {
     if (state.view === 'db') loadDb();
     else if (state.view === 'author') {
       resetList({ keepProfile: true });
+      showListLoading({ keepProfile: true });
       loadMore();
     } else {
       resetList();
+      showListLoading();
       loadMore();
     }
   }, 220);
@@ -1336,10 +1405,13 @@ function applyLocation() {
 }
 
 bind();
+setAppStatus('読み込み中…', { busy: true });
+canvas.innerHTML = '<div class="empty is-loading">読み込み中…</div>';
 loadMeta()
   .then(() => {
     if (!applyLocation()) setView('feed');
   })
   .catch((err) => {
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+    setAppStatus('読み込みに失敗しました');
   });

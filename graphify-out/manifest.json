@@ -280,8 +280,8 @@
     "semantic_hash": ""
   },
   "src/viewer/public/app.js": {
-    "mtime": 1786598679.3425467,
-    "ast_hash": "3a18dd76a07bacdfc43c2aedbfe1a809",
+    "mtime": 1786598966.0547583,
+    "ast_hash": "ddabb14c83089625c93cca4473946c61",
     "semantic_hash": ""
   },
   "src/viewer/queries.js": {
