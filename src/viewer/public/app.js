@@ -13,6 +13,10 @@ function readGallerySize() {
   return Number.isFinite(n) ? Math.min(4, Math.max(0, n)) : 2;
 }
 
+function readImageFit() {
+  return localStorage.getItem('viewer.imageFit') === 'contain' ? 'contain' : 'cover';
+}
+
 const state = {
   view: 'feed',
   q: '',
@@ -26,6 +30,7 @@ const state = {
   profile: null,
   authorTab: 'tweets',
   gallerySize: readGallerySize(),
+  imageFit: readImageFit(),
   offset: 0,
   rendered: 0,
   total: 0,
@@ -446,6 +451,12 @@ function applyGallerySize() {
   if (input && Number(input.value) !== state.gallerySize) input.value = String(state.gallerySize);
 }
 
+function applyImageFit() {
+  document.body.dataset.imageFit = state.imageFit === 'contain' ? 'contain' : 'cover';
+  const sel = $('image-fit');
+  if (sel && sel.value !== state.imageFit) sel.value = state.imageFit;
+}
+
 function maybeFill() {
   if (state.view === 'db' || state.loading || state.done) return;
   const el = canvas.querySelector('#load-more');
@@ -840,11 +851,17 @@ function bind() {
   });
   $('gallery-size').value = String(state.gallerySize);
   applyGallerySize();
+  applyImageFit();
   $('gallery-size').addEventListener('input', (e) => {
     state.gallerySize = Number(e.target.value);
     localStorage.setItem('viewer.gallerySize', String(state.gallerySize));
     if (state.view === 'gallery' || (state.view === 'author' && state.authorTab === 'media')) restyleGallery();
     else applyGallerySize();
+  });
+  $('image-fit').addEventListener('change', (e) => {
+    state.imageFit = e.target.value === 'contain' ? 'contain' : 'cover';
+    localStorage.setItem('viewer.imageFit', state.imageFit);
+    applyImageFit();
   });
   $('error-type').addEventListener('change', (e) => {
     state.errorType = e.target.value;
