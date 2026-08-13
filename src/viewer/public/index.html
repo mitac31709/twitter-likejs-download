@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>いいねアーカイブ</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="rail" aria-label="ナビゲーション">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true"></div>
+          <div>
+            <div class="brand-title">いいねアーカイブ</div>
+            <div class="brand-sub" id="brand-handle">ローカル閲覧</div>
+          </div>
+        </div>
+        <nav class="nav" id="nav">
+          <button type="button" class="nav-btn is-active" data-view="feed">フィード</button>
+          <button type="button" class="nav-btn" data-view="gallery">ギャラリー</button>
+          <button type="button" class="nav-btn" data-view="errors">エラー</button>
+          <button type="button" class="nav-btn" data-view="db">データベース</button>
+        </nav>
+        <div class="rail-stats" id="rail-stats"></div>
+        <div class="rail-authors">
+          <div class="rail-label">投稿者</div>
+          <input class="author-filter" id="author-q" type="search" placeholder="名前で絞る" />
+          <div class="author-list" id="author-list"></div>
+        </div>
+      </aside>
+
+      <main class="stage">
+        <header class="toolbar">
+          <label class="search">
+            <span class="visually-hidden">検索</span>
+            <input id="q" type="search" placeholder="本文・ID・@ で検索  （/）" autocomplete="off" />
+          </label>
+          <div class="filters" id="filters-feed">
+            <select id="status" aria-label="ステータス">
+              <option value="">すべての状態</option>
+              <option value="successful">successful</option>
+              <option value="failed">failed</option>
+              <option value="no_media">no_media</option>
+              <option value="pending">未処理</option>
+              <option value="error">エラーあり</option>
+            </select>
+            <select id="media-type" aria-label="メディア種別">
+              <option value="">メディア種別</option>
+              <option value="photo">photo</option>
+              <option value="video">video</option>
+              <option value="animated_gif">gif</option>
+            </select>
+            <select id="has-media" aria-label="メディア有無">
+              <option value="">メディア</option>
+              <option value="1">あり</option>
+              <option value="0">なし</option>
+            </select>
+            <select id="sort" aria-label="並び順">
+              <option value="liked">いいね順</option>
+              <option value="newest">新しい投稿</option>
+              <option value="oldest">古い投稿</option>
+              <option value="author">投稿者</option>
+              <option value="fetched">取得日</option>
+            </select>
+          </div>
+          <div class="filters is-hidden" id="filters-errors">
+            <select id="error-type" aria-label="エラータイプ">
+              <option value="">すべてのエラー</option>
+            </select>
+          </div>
+          <div class="count" id="result-count"></div>
+        </header>
+        <div class="canvas" id="canvas"></div>
+        <div class="sentinel" id="sentinel" hidden></div>
+      </main>
+
+      <aside class="inspector" id="inspector" hidden>
+        <div class="inspector-head">
+          <div>
+            <div class="inspector-kicker">ツイート</div>
+            <div class="inspector-title" id="ins-title">詳細</div>
+          </div>
+          <button type="button" class="icon-btn" id="ins-close" aria-label="閉じる">×</button>
+        </div>
+        <div class="inspector-body" id="ins-body"></div>
+      </aside>
+    </div>
+
+    <dialog class="lightbox" id="lightbox">
+      <div class="lightbox-stage">
+        <button type="button" class="icon-btn lightbox-nav prev" id="lb-prev" aria-label="前へ">‹</button>
+        <div class="lightbox-media" id="lb-media"></div>
+        <button type="button" class="icon-btn lightbox-nav next" id="lb-next" aria-label="次へ">›</button>
+      </div>
+      <div class="lightbox-bar">
+        <div class="lightbox-cap" id="lb-cap"></div>
+        <div class="lightbox-actions">
+          <button type="button" class="text-btn" id="lb-open">元ファイル</button>
+          <button type="button" class="text-btn" id="lb-close">閉じる</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

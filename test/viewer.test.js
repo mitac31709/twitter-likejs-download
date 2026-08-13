@@ -1,0 +1,224 @@
+'use strict';
+
+const { describe, it, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs-extra');
+const os = require('os');
+const path = require('path');
+const { openDatabase } = require('../src/lib/db');
+const { createStateStore } = require('../src/lib/state-store');
+const { createViewerQueries } = require('../src/viewer/queries');
+const { assertReadOnlySql } = require('../src/viewer/sql-guard');
+const {
+  listTweetFiles,
+  resolveTweetFile,
+  kindOf,
+  filenameFromUrl,
+} = require('../src/viewer/files');
+
+describe('sql-guard', () => {
+  it('allows SELECT / WITH / EXPLAIN / table_info', () => {
+    assert.equal(assertReadOnlySql('SELECT * FROM tweets'), 'SELECT * FROM tweets');
+    assert.ok(assertReadOnlySql('WITH x AS (SELECT 1) SELECT * FROM x').startsWith('WITH'));
+    assert.ok(assertReadOnlySql('EXPLAIN QUERY PLAN SELECT 1'));
+    assert.ok(assertReadOnlySql('PRAGMA table_info(tweets)'));
+  });
+
+  it('rejects writes and multi-statements even when hidden in comments', () => {
+    assert.throws(() => assertReadOnlySql('DELETE FROM tweets'), /読み取り専用|SELECT/);
+    assert.throws(() => assertReadOnlySql('SELECT 1; DROP TABLE tweets'), /複数/);
+    assert.throws(() => assertReadOnlySql('WITH x AS (SELECT 1) INSERT INTO tweets SELECT * FROM x'), /読み取り専用/);
+    assert.throws(() => assertReadOnlySql("SELECT 1; --\nDELETE FROM tweets"), /複数|読み取り専用/);
+    assert.throws(() => assertReadOnlySql('PRAGMA wal_checkpoint'), /PRAGMA/);
+    assert.doesNotThrow(() => assertReadOnlySql("SELECT * FROM tweets WHERE text LIKE '%INSERT%'"));
+  });
+});
+
+describe('viewer queries', () => {
+  let tmpDir;
+  let db;
+  let state;
+  let queries;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tld-viewer-'));
+    db = openDatabase(path.join(tmpDir, 'test.db'));
+    state = createStateStore(() => db);
+    queries = createViewerQueries(db);
+
+    db.prepare(
+      `INSERT INTO liked_tweets (tweet_id, sort_order, source, added_at) VALUES (?, ?, ?, ?)`
+    ).run('100', 0, 'test', '2024-01-01T00:00:00.000Z');
+    db.prepare(
+      `INSERT INTO liked_tweets (tweet_id, sort_order, source, added_at) VALUES (?, ?, ?, ?)`
+    ).run('200', 1, 'test', '2024-01-02T00:00:00.000Z');
+    db.prepare(
+      `INSERT INTO liked_tweets (tweet_id, sort_order, source, added_at) VALUES (?, ?, ?, ?)`
+    ).run('300', 2, 'test', '2024-01-03T00:00:00.000Z');
+
+    state.tweets.saveTweetRecord({
+      id: '100',
+      createdAt: '2024-06-01T12:00:00.000Z',
+      description: 'hello cat photo',
+      author: { username: 'alice', name: 'Alice' },
+      media: [{ type: 'photo', image: 'https://pbs.twimg.com/media/AAA.jpg' }],
+    });
+    state.tweets.saveTweetRecord({
+      id: '200',
+      createdAt: '2024-05-01T12:00:00.000Z',
+      description: 'no pictures here',
+      author: { username: 'bob', name: 'Bob' },
+      media: [],
+    });
+    state.status.setStatus('100', 'successful');
+    state.status.setStatus('200', 'no_media');
+    state.addError('300', 'download_failed', { message: 'timeout' });
+    state.status.setStatus('300', 'failed');
+  });
+
+  afterEach(async () => {
+    if (db) db.close();
+    if (tmpDir) await fs.remove(tmpDir).catch(() => {});
+  });
+
+  it('summarizes archive stats', () => {
+    const stats = queries.getStats();
+    assert.equal(stats.liked, 3);
+    assert.equal(stats.tweets, 2);
+    assert.equal(stats.with_media, 1);
+    assert.equal(stats.status.successful, 1);
+    assert.equal(stats.status.failed, 1);
+    assert.equal(stats.status.no_media, 1);
+    assert.equal(stats.errors, 1);
+    assert.equal(stats.authors, 2);
+  });
+
+  it('filters tweets by status, author, search, and media', () => {
+    assert.equal(queries.listTweets({ status: 'successful' }).items[0].tweet_id, '100');
+    assert.equal(queries.listTweets({ status: 'failed' }).items[0].tweet_id, '300');
+    assert.equal(queries.listTweets({ author: 'alice' }).total, 1);
+    assert.equal(queries.listTweets({ q: 'cat' }).items[0].tweet_id, '100');
+    assert.equal(queries.listTweets({ q: '300' }).items[0].tweet_id, '300');
+    assert.equal(queries.listTweets({ hasMedia: '1' }).total, 1);
+    assert.equal(queries.listTweets({ mediaType: 'photo' }).items[0].tweet_id, '100');
+  });
+
+  it('returns tweet detail with parsed JSON and media items', () => {
+    const tweet = queries.getTweet('100');
+    assert.equal(tweet.author_username, 'alice');
+    assert.equal(tweet.record.id, '100');
+    assert.equal(tweet.media_items.length, 1);
+    assert.equal(tweet.media_items[0].guessed_filename, 'AAA.jpg');
+  });
+
+  it('lists media and errors', () => {
+    const media = queries.listMedia({});
+    assert.equal(media.total, 1);
+    assert.equal(media.items[0].guessed_filename, 'AAA.jpg');
+    const errors = queries.listErrors({});
+    assert.equal(errors.total, 1);
+    assert.equal(errors.items[0].tweet_id, '300');
+    assert.equal(errors.items[0].details.message, 'timeout');
+  });
+
+  it('browses tables and runs read-only SQL', () => {
+    const tables = queries.listTables();
+    assert.ok(tables.some((t) => t.name === 'tweets'));
+    const page = queries.browseTable('tweets', { q: 'alice' });
+    assert.equal(page.total, 1);
+    const sql = queries.runSelect('SELECT tweet_id FROM tweets ORDER BY tweet_id');
+    assert.deepEqual(
+      sql.rows.map((r) => r.tweet_id),
+      ['100', '200']
+    );
+    assert.throws(() => queries.runSelect('UPDATE tweets SET text = "x"'), /読み取り専用|SELECT/);
+  });
+});
+
+describe('viewer http', () => {
+  const { createViewerServer } = require('../src/viewer/server');
+  let tmpDir;
+  let db;
+  let viewer;
+  let base;
+
+  beforeEach(async () => {
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'tld-http-'));
+    const dbPath = path.join(tmpDir, 'test.db');
+    const downloadsDir = path.join(tmpDir, 'downloads');
+    await fs.ensureDir(path.join(downloadsDir, '100'));
+    await fs.writeFile(path.join(downloadsDir, '100', 'AAA.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+    db = openDatabase(dbPath);
+    const state = createStateStore(() => db);
+    db.prepare(
+      `INSERT INTO liked_tweets (tweet_id, sort_order, source, added_at) VALUES ('100', 0, 'test', '2024-01-01T00:00:00.000Z')`
+    ).run();
+    state.tweets.saveTweetRecord({
+      id: '100',
+      createdAt: '2024-06-01T12:00:00.000Z',
+      description: 'hello',
+      author: { username: 'alice', name: 'Alice' },
+      media: [{ type: 'photo', image: 'https://pbs.twimg.com/media/AAA.jpg' }],
+    });
+    state.status.setStatus('100', 'successful');
+    viewer = createViewerServer({
+      db,
+      dbPath,
+      downloadsDir,
+      cacheDir: path.join(tmpDir, 'thumbs'),
+      host: '127.0.0.1',
+      port: 0,
+      config: {
+        paths: { dbPath, downloadsDir, dataDir: tmpDir },
+        auth: { xHandle: 'tester' },
+      },
+    });
+    base = await viewer.listen();
+  });
+
+  afterEach(async () => {
+    if (viewer) await viewer.close();
+    if (db) db.close();
+    if (tmpDir) await fs.remove(tmpDir).catch(() => {});
+  });
+
+  it('serves stats, tweets, and the html shell', async () => {
+    const stats = await fetch(`${base}/api/stats`).then((r) => r.json());
+    assert.equal(stats.liked, 1);
+    const tweets = await fetch(`${base}/api/tweets`).then((r) => r.json());
+    assert.equal(tweets.items[0].tweet_id, '100');
+    assert.equal(tweets.items[0].files[0].name, 'AAA.jpg');
+    const html = await fetch(`${base}/`).then((r) => r.text());
+    assert.match(html, /いいねアーカイブ/);
+    const media = await fetch(`${base}/media/100/AAA.jpg`);
+    assert.equal(media.status, 200);
+  });
+});
+
+describe('viewer files', () => {
+  it('classifies media and extracts filenames', () => {
+    assert.equal(kindOf('a.JPG'), 'image');
+    assert.equal(kindOf('b.mp4'), 'video');
+    assert.equal(filenameFromUrl('https://pbs.twimg.com/media/Foo.jpg:orig'), 'Foo.jpg:orig');
+  });
+
+  it('lists tweet media and rejects path traversal', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tld-files-'));
+    try {
+      const tweetDir = path.join(dir, '123');
+      await fs.ensureDir(tweetDir);
+      await fs.writeFile(path.join(tweetDir, 'a.jpg'), 'x');
+      await fs.writeFile(path.join(tweetDir, 'tweet-data.json'), '{}');
+      const files = listTweetFiles(dir, '123');
+      assert.deepEqual(
+        files.map((f) => f.name),
+        ['a.jpg']
+      );
+      assert.equal(resolveTweetFile(dir, '123', 'a.jpg'), path.resolve(tweetDir, 'a.jpg'));
+      assert.throws(() => resolveTweetFile(dir, '123', '../x.jpg'));
+      assert.throws(() => resolveTweetFile(dir, '../123', 'a.jpg'));
+    } finally {
+      await fs.remove(dir).catch(() => {});
+    }
+  });
+});

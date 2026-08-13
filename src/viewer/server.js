@@ -1,0 +1,418 @@
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const fsp = require('fs/promises');
+const path = require('path');
+const { spawn } = require('child_process');
+const Database = require('better-sqlite3');
+const sharp = require('sharp');
+const { ensureEnvLoaded, resolveConfig, envInt } = require('../lib/config');
+const { createViewerQueries } = require('./queries');
+const {
+  listTweetFiles,
+  resolveTweetFile,
+  mimeFor,
+  kindOf,
+  assertSafeTweetId,
+  assertSafeFilename,
+  isInsideDir,
+} = require('./files');
+
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const THUMB_WIDTHS = new Set([240, 360, 720, 1280]);
+
+function openReadonlyDb(dbPath) {
+  if (!fs.existsSync(dbPath)) {
+    throw new Error(`SQLite が見つかりません: ${dbPath}\n先に npm run db:migrate または npm run download を実行してください。`);
+  }
+  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  db.pragma('query_only = ON');
+  return db;
+}
+
+function sendJson(res, status, body) {
+  const json = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Content-Length': Buffer.byteLength(json),
+  });
+  res.end(json);
+}
+
+function sendError(res, status, message) {
+  sendJson(res, status, { error: message });
+}
+
+function parseUrl(req) {
+  return new URL(req.url, 'http://127.0.0.1');
+}
+
+async function readJsonBody(req, maxBytes = 100_000) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) throw new Error('リクエストが大きすぎます');
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8');
+  if (!raw.trim()) return {};
+  return JSON.parse(raw);
+}
+
+function contentTypeForStatic(filePath) {
+  switch (path.extname(filePath).toLowerCase()) {
+    case '.html':
+      return 'text/html; charset=utf-8';
+    case '.css':
+      return 'text/css; charset=utf-8';
+    case '.js':
+      return 'text/javascript; charset=utf-8';
+    case '.svg':
+      return 'image/svg+xml';
+    case '.ico':
+      return 'image/x-icon';
+    default:
+      return 'application/octet-stream';
+  }
+}
+
+async function serveStatic(res, urlPath) {
+  const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\//, '');
+  const full = path.resolve(PUBLIC_DIR, rel);
+  if (full !== PUBLIC_DIR && !isInsideDir(PUBLIC_DIR, full)) {
+    sendError(res, 403, 'forbidden');
+    return;
+  }
+  try {
+    const data = await fsp.readFile(full);
+    res.writeHead(200, {
+      'Content-Type': contentTypeForStatic(full),
+      'Cache-Control': urlPath === '/' || urlPath.endsWith('.html') ? 'no-store' : 'public, max-age=3600',
+      'Content-Length': data.length,
+    });
+    res.end(data);
+  } catch {
+    sendError(res, 404, 'not found');
+  }
+}
+
+function pickDiskFile(downloadsDir, tweetId, guessed) {
+  const files = listTweetFiles(downloadsDir, tweetId);
+  if (!files.length) return { files, file: null };
+  if (guessed) {
+    const exact = files.find((f) => f.name === guessed);
+    if (exact) return { files, file: exact };
+    const stripped = String(guessed).replace(/:orig$/, '');
+    const almost = files.find((f) => f.name === stripped || f.name.startsWith(stripped.split('.')[0]));
+    if (almost) return { files, file: almost };
+  }
+  return { files, file: null };
+}
+
+function filePayload(tweetId, file) {
+  if (!file) return null;
+  return {
+    name: file.name,
+    kind: file.kind || kindOf(file.name),
+    size: file.size,
+    url: `/media/${encodeURIComponent(tweetId)}/${encodeURIComponent(file.name)}`,
+    thumb: file.kind === 'video' ? null : `/thumb/${encodeURIComponent(tweetId)}/${encodeURIComponent(file.name)}?w=360`,
+  };
+}
+
+function attachTweetFiles(downloadsDir, item) {
+  const files = listTweetFiles(downloadsDir, item.tweet_id).map((f) => filePayload(item.tweet_id, f));
+  return { ...item, files };
+}
+
+async function serveMediaFile(res, absPath, filename, { download = false } = {}) {
+  const st = await fsp.stat(absPath);
+  const mime = mimeFor(filename);
+  const headers = {
+    'Content-Type': mime,
+    'Content-Length': st.size,
+    'Cache-Control': 'public, max-age=86400',
+    'Last-Modified': st.mtime.toUTCString(),
+  };
+  if (download) {
+    headers['Content-Disposition'] = `attachment; filename="${filename.replace(/"/g, '')}"`;
+  }
+  res.writeHead(200, headers);
+  fs.createReadStream(absPath).pipe(res);
+}
+
+function createThumbLimiter(max = 2) {
+  let active = 0;
+  const queue = [];
+  function run(fn) {
+    return new Promise((resolve, reject) => {
+      const start = () => {
+        active++;
+        Promise.resolve()
+          .then(fn)
+          .then(resolve, reject)
+          .finally(() => {
+            active--;
+            const next = queue.shift();
+            if (next) next();
+          });
+      };
+      if (active < max) start();
+      else queue.push(start);
+    });
+  }
+  return { run };
+}
+
+function openBrowser(url) {
+  try {
+    if (process.platform === 'win32') {
+      spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+    } else if (process.platform === 'darwin') {
+      spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function createViewerServer(options = {}) {
+  ensureEnvLoaded();
+  const config = options.config || resolveConfig({ freeze: true });
+  const dbPath = options.dbPath || config.paths.dbPath;
+  const downloadsDir = options.downloadsDir || config.paths.downloadsDir;
+  const cacheDir = options.cacheDir || path.join(config.paths.dataDir, 'viewer-thumbs');
+  const host = options.host || process.env.VIEWER_HOST || '127.0.0.1';
+  const port = options.port != null ? options.port : envInt('VIEWER_PORT', 3847, { min: 1, max: 65535 });
+  const handle = config.auth.xHandle || '';
+
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const db = options.db || openReadonlyDb(dbPath);
+  const queries = createViewerQueries(db);
+  const thumbs = createThumbLimiter(2);
+  const ownsDb = !options.db;
+
+  async function handleApi(req, res, url) {
+    const p = url.pathname;
+    const q = Object.fromEntries(url.searchParams.entries());
+
+    if (req.method === 'GET' && p === '/api/meta') {
+      sendJson(res, 200, {
+        handle,
+        dbPath,
+        downloadsDir,
+        readonly: true,
+      });
+      return;
+    }
+
+    if (req.method === 'GET' && p === '/api/stats') {
+      sendJson(res, 200, queries.getStats());
+      return;
+    }
+
+    if (req.method === 'GET' && p === '/api/authors') {
+      sendJson(res, 200, { items: queries.listAuthors({ q: q.q, limit: q.limit }) });
+      return;
+    }
+
+    if (req.method === 'GET' && p === '/api/tweets') {
+      const result = queries.listTweets(q);
+      result.items = result.items.map((item) => attachTweetFiles(downloadsDir, item));
+      sendJson(res, 200, result);
+      return;
+    }
+
+    const tweetMatch = p.match(/^\/api\/tweets\/([^/]+)$/);
+    if (req.method === 'GET' && tweetMatch) {
+      const tweet = queries.getTweet(tweetMatch[1]);
+      if (!tweet) {
+        sendError(res, 404, 'ツイートが見つかりません');
+        return;
+      }
+      const files = listTweetFiles(downloadsDir, tweet.tweet_id).map((f) => filePayload(tweet.tweet_id, f));
+      sendJson(res, 200, { ...tweet, files });
+      return;
+    }
+
+    if (req.method === 'GET' && p === '/api/media') {
+      const result = queries.listMedia(q);
+      result.items = result.items.map((item) => {
+        const { files, file } = pickDiskFile(downloadsDir, item.tweet_id, item.guessed_filename);
+        return {
+          ...item,
+          file: filePayload(item.tweet_id, file || (item.position != null ? files[item.position] : null)),
+          files: files.map((f) => filePayload(item.tweet_id, f)),
+        };
+      });
+      sendJson(res, 200, result);
+      return;
+    }
+
+    if (req.method === 'GET' && p === '/api/errors') {
+      sendJson(res, 200, queries.listErrors(q));
+      return;
+    }
+
+    if (req.method === 'GET' && p === '/api/tables') {
+      sendJson(res, 200, { items: queries.listTables() });
+      return;
+    }
+
+    const tableMatch = p.match(/^\/api\/tables\/([^/]+)$/);
+    if (req.method === 'GET' && tableMatch) {
+      const name = decodeURIComponent(tableMatch[1]);
+      sendJson(res, 200, queries.browseTable(name, q));
+      return;
+    }
+
+    if (req.method === 'POST' && p === '/api/sql') {
+      const body = await readJsonBody(req);
+      sendJson(res, 200, queries.runSelect(body.sql || ''));
+      return;
+    }
+
+    sendError(res, 404, 'not found');
+  }
+
+  async function handleMedia(req, res, url) {
+    const mediaMatch = url.pathname.match(/^\/media\/([^/]+)\/([^/]+)$/);
+    const thumbMatch = url.pathname.match(/^\/thumb\/([^/]+)\/([^/]+)$/);
+    const match = mediaMatch || thumbMatch;
+    if (!match) {
+      sendError(res, 404, 'not found');
+      return;
+    }
+    const tweetId = assertSafeTweetId(decodeURIComponent(match[1]));
+    const filename = assertSafeFilename(decodeURIComponent(match[2]));
+    const absPath = resolveTweetFile(downloadsDir, tweetId, filename);
+    if (!fs.existsSync(absPath)) {
+      sendError(res, 404, 'file not found');
+      return;
+    }
+
+    if (mediaMatch) {
+      await serveMediaFile(res, absPath, filename, { download: url.searchParams.get('download') === '1' });
+      return;
+    }
+
+    const kind = kindOf(filename);
+    if (kind !== 'image') {
+      sendError(res, 400, '画像以外はサムネイルできません');
+      return;
+    }
+    const width = Number(url.searchParams.get('w') || 360);
+    const w = THUMB_WIDTHS.has(width) ? width : 360;
+    const st = await fsp.stat(absPath);
+    const key = `${tweetId}_${filename}_${st.mtimeMs}_${w}`.replace(/[^\w.-]/g, '_');
+    const cachePath = path.join(cacheDir, `${key}.jpg`);
+    if (!fs.existsSync(cachePath)) {
+      await thumbs.run(async () => {
+        if (fs.existsSync(cachePath)) return;
+        const tmp = `${cachePath}.${process.pid}.tmp`;
+        await sharp(absPath)
+          .rotate()
+          .resize({ width: w, withoutEnlargement: true })
+          .jpeg({ quality: 72, mozjpeg: true })
+          .toFile(tmp);
+        await fsp.rename(tmp, cachePath);
+      });
+    }
+    await serveMediaFile(res, cachePath, `${path.parse(filename).name}.jpg`);
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = parseUrl(req);
+      if (url.pathname.startsWith('/api/')) {
+        await handleApi(req, res, url);
+        return;
+      }
+      if (url.pathname.startsWith('/media/') || url.pathname.startsWith('/thumb/')) {
+        await handleMedia(req, res, url);
+        return;
+      }
+      if (req.method === 'GET') {
+        await serveStatic(res, url.pathname === '/' ? '/' : url.pathname);
+        return;
+      }
+      sendError(res, 405, 'method not allowed');
+    } catch (err) {
+      const message = err && err.message ? err.message : String(err);
+      const status = /見つかりません|不正|許可|読み取り専用|空です|長すぎ/.test(message) ? 400 : 500;
+      if (!res.headersSent) sendError(res, status, message);
+      else res.end();
+    }
+  });
+
+  function close() {
+    return new Promise((resolve) => {
+      server.close(() => {
+        if (ownsDb) {
+          try {
+            db.close();
+          } catch {
+            /* ignore */
+          }
+        }
+        resolve();
+      });
+    });
+  }
+
+  return {
+    server,
+    db,
+    queries,
+    host,
+    port,
+    dbPath,
+    downloadsDir,
+    handle,
+    listen() {
+      return new Promise((resolve) => {
+        server.listen(port, host, () => {
+          const addr = server.address();
+          const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+          resolve(`http://${host}:${actualPort}`);
+        });
+      });
+    },
+    close,
+  };
+}
+
+async function main() {
+  const noOpen = process.argv.includes('--no-open');
+  const viewer = createViewerServer();
+  const url = await viewer.listen();
+  console.log(`いいねアーカイブ閲覧: ${url}`);
+  console.log(`SQLite (readonly): ${viewer.dbPath}`);
+  console.log(`downloads: ${viewer.downloadsDir}`);
+  console.log('停止: Ctrl+C');
+  if (!noOpen) openBrowser(url);
+
+  const shutdown = async () => {
+    await viewer.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err.message || err);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  createViewerServer,
+  openReadonlyDb,
+};

@@ -8,6 +8,7 @@
     "media": "node src/pipeline/media-check-and-download.js",
     "all": "npm run check && npm run download && npm run media && npm run add-exif",
     "errors": "node src/tools/error-utils.js",
+    "browse": "node src/viewer/server.js",
     "status": "node -e \"const {createAppContext}=require('./src/lib/app-context');const ctx=createAppContext({warnLegacy:false});try{const c=ctx.state.status.getStatusCounts();console.log('処理状況:\\n- 成功: '+c.successful+'\\n- 失敗: '+c.failed+'\\n- メディアなし: '+c.no_media)}finally{ctx.close()}\"",
     "test": "node --test test/**/*.test.js",
     "db:migrate": "node src/cli/db-migrate.js",
