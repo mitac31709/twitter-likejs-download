@@ -47,6 +47,7 @@
           <button type="button" class="nav-btn" data-view="db">データ</button>
         </nav>
         <div class="rail-stats" id="rail-stats"></div>
+        <div class="rail-hint muted" id="archive-hint" hidden></div>
         <div class="rail-authors">
           <div class="rail-label">アカウント</div>
           <input class="author-filter" id="author-q" type="search" placeholder="名前で絞る" enterkeyhint="search" />
@@ -82,6 +83,12 @@
               <option value="">メディア</option>
               <option value="1">あり</option>
               <option value="0">なし</option>
+            </select>
+            <select id="following" aria-label="フォロー状態">
+              <option value="">フォロー: すべて</option>
+              <option value="1">フォロー中</option>
+              <option value="0">未フォロー</option>
+              <option value="unknown">ID不明</option>
             </select>
             <select id="sort" aria-label="並び順">
               <option value="liked">いいね順</option>

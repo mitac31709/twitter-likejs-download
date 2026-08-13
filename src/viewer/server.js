@@ -318,6 +318,9 @@ function createViewerServer(options = {}) {
         dbPath,
         downloadsDir,
         readonly: true,
+        follow_ready: queries.followReady,
+        archive: queries.getArchiveMeta(),
+        archive_counts: queries.getStats().archive,
       });
       return;
     }

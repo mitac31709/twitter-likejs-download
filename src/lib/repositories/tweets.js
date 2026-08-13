@@ -1,6 +1,7 @@
 'use strict';
 
 const { getDb } = require('../db');
+const { extractAuthorId } = require('../author-id');
 
 function createTweetsRepo(dbFactory = getDb) {
   function db() {
@@ -11,13 +12,15 @@ function createTweetsRepo(dbFactory = getDb) {
     const conn = db();
     const now = new Date().toISOString();
     const hasMedia = Array.isArray(record.media) && record.media.length > 0 ? 1 : 0;
+    const authorId = extractAuthorId(record.author);
     conn
       .prepare(
-        `INSERT INTO tweets (tweet_id, author_username, author_name, text, created_at, fetched_at, has_media, details_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO tweets (tweet_id, author_username, author_name, author_id, text, created_at, fetched_at, has_media, details_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(tweet_id) DO UPDATE SET
            author_username = excluded.author_username,
            author_name = excluded.author_name,
+           author_id = COALESCE(excluded.author_id, tweets.author_id),
            text = excluded.text,
            created_at = excluded.created_at,
            fetched_at = excluded.fetched_at,
@@ -28,6 +31,7 @@ function createTweetsRepo(dbFactory = getDb) {
         String(record.id),
         record.author?.username || null,
         record.author?.name || record.author?.username || null,
+        authorId,
         record.description || record.text || record.full_text || null,
         record.createdAt || null,
         now,

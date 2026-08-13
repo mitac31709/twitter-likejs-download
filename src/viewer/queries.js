@@ -2,6 +2,7 @@
 
 const { assertReadOnlySql } = require('./sql-guard');
 const { filenameFromUrl } = require('./files');
+const { extractAuthorId } = require('../lib/author-id');
 
 const LIST_LIMIT_MAX = 100;
 const SQL_ROW_MAX = 500;
@@ -17,7 +18,23 @@ function escapeLike(s) {
   return String(s).replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
 }
 
+function tableExists(db, name) {
+  return !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?`).get(name);
+}
+
+function columnExists(db, table, column) {
+  return db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+}
+
 function createViewerQueries(db) {
+  const hasAuthorId = columnExists(db, 'tweets', 'author_id');
+  const hasFollowing = tableExists(db, 'archive_following');
+  const hasFollowers = tableExists(db, 'archive_followers');
+  const hasBlocks = tableExists(db, 'archive_blocks');
+  const hasMutes = tableExists(db, 'archive_mutes');
+  const hasArchiveMeta = tableExists(db, 'archive_meta');
+  const followReady = hasAuthorId && hasFollowing;
+
   const stmtStats = db.prepare(`
     SELECT
       (SELECT COUNT(*) FROM liked_tweets) AS liked,
@@ -49,23 +66,35 @@ function createViewerQueries(db) {
      FROM tweet_errors GROUP BY error_type ORDER BY c DESC`
   );
 
+  const authorSelectExtra = followReady
+    ? `, MAX(t.author_id) AS author_id,
+       MAX(CASE WHEN af.account_id IS NOT NULL THEN 1 ELSE 0 END) AS is_following`
+    : `, NULL AS author_id, NULL AS is_following`;
+  const authorFromExtra = followReady
+    ? `LEFT JOIN archive_following af ON af.account_id = t.author_id`
+    : '';
+
   const stmtAuthors = db.prepare(`
-    SELECT author_username AS username, MAX(author_name) AS name, COUNT(*) AS c,
-           SUM(CASE WHEN has_media = 1 THEN 1 ELSE 0 END) AS with_media
-    FROM tweets
-    WHERE author_username IS NOT NULL AND author_username != ''
-    GROUP BY author_username
+    SELECT t.author_username AS username, MAX(t.author_name) AS name, COUNT(*) AS c,
+           SUM(CASE WHEN t.has_media = 1 THEN 1 ELSE 0 END) AS with_media
+           ${authorSelectExtra}
+    FROM tweets t
+    ${authorFromExtra}
+    WHERE t.author_username IS NOT NULL AND t.author_username != ''
+    GROUP BY t.author_username
     ORDER BY c DESC, username ASC
     LIMIT ? OFFSET ?
   `);
 
   const stmtAuthorSearch = db.prepare(`
-    SELECT author_username AS username, MAX(author_name) AS name, COUNT(*) AS c,
-           SUM(CASE WHEN has_media = 1 THEN 1 ELSE 0 END) AS with_media
-    FROM tweets
-    WHERE author_username IS NOT NULL AND author_username != ''
-      AND (author_username LIKE ? ESCAPE '\\' OR author_name LIKE ? ESCAPE '\\')
-    GROUP BY author_username
+    SELECT t.author_username AS username, MAX(t.author_name) AS name, COUNT(*) AS c,
+           SUM(CASE WHEN t.has_media = 1 THEN 1 ELSE 0 END) AS with_media
+           ${authorSelectExtra}
+    FROM tweets t
+    ${authorFromExtra}
+    WHERE t.author_username IS NOT NULL AND t.author_username != ''
+      AND (t.author_username LIKE ? ESCAPE '\\' OR t.author_name LIKE ? ESCAPE '\\')
+    GROUP BY t.author_username
     ORDER BY c DESC, username ASC
     LIMIT ? OFFSET ?
   `);
@@ -76,6 +105,50 @@ function createViewerQueries(db) {
     WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'
     ORDER BY name
   `);
+
+  function archiveCounts() {
+    return {
+      following: hasFollowing ? db.prepare('SELECT COUNT(*) AS c FROM archive_following').get().c : 0,
+      followers: hasFollowers ? db.prepare('SELECT COUNT(*) AS c FROM archive_followers').get().c : 0,
+      blocks: hasBlocks ? db.prepare('SELECT COUNT(*) AS c FROM archive_blocks').get().c : 0,
+      mutes: hasMutes ? db.prepare('SELECT COUNT(*) AS c FROM archive_mutes').get().c : 0,
+      authors_with_id: hasAuthorId
+        ? db.prepare(`SELECT COUNT(DISTINCT author_id) AS c FROM tweets WHERE author_id IS NOT NULL`).get().c
+        : 0,
+      follow_ready: followReady,
+    };
+  }
+
+  function getArchiveMeta() {
+    if (!hasArchiveMeta) return null;
+    const row = db.prepare(`SELECT value_json FROM archive_meta WHERE key = 'archive'`).get();
+    if (!row?.value_json) return null;
+    try {
+      return JSON.parse(row.value_json);
+    } catch {
+      return null;
+    }
+  }
+
+  function relationFlags(authorId) {
+    if (!authorId) {
+      return { is_following: null, is_follower: null, is_blocked: null, is_muted: null };
+    }
+    return {
+      is_following: hasFollowing
+        ? !!db.prepare('SELECT 1 FROM archive_following WHERE account_id = ?').get(authorId)
+        : null,
+      is_follower: hasFollowers
+        ? !!db.prepare('SELECT 1 FROM archive_followers WHERE account_id = ?').get(authorId)
+        : null,
+      is_blocked: hasBlocks
+        ? !!db.prepare('SELECT 1 FROM archive_blocks WHERE account_id = ?').get(authorId)
+        : null,
+      is_muted: hasMutes
+        ? !!db.prepare('SELECT 1 FROM archive_mutes WHERE account_id = ?').get(authorId)
+        : null,
+    };
+  }
 
   function getStats() {
     const row = stmtStats.get();
@@ -94,37 +167,90 @@ function createViewerQueries(db) {
       status,
       media_types: stmtMediaTypes.all(),
       error_types: stmtErrorTypes.all(),
+      archive: archiveCounts(),
     };
   }
 
-  function listAuthors({ q = '', limit = 80, offset = 0 } = {}) {
+  function listAuthors({ q = '', limit = 80, offset = 0, following = '' } = {}) {
     const lim = clampInt(limit, 80, 1, 400);
     const off = clampInt(offset, 0, 0, 1_000_000);
     const query = String(q || '').trim();
-    if (!query) {
+    const followFilter = String(following || '');
+
+    if (!followReady || !followFilter) {
+      if (!query) {
+        const total = db
+          .prepare(
+            `SELECT COUNT(*) AS c FROM (
+               SELECT 1 FROM tweets
+               WHERE author_username IS NOT NULL AND author_username != ''
+               GROUP BY author_username
+             )`
+          )
+          .get().c;
+        return { total, limit: lim, offset: off, items: stmtAuthors.all(lim, off), follow_ready: followReady };
+      }
+      const like = `%${escapeLike(query)}%`;
       const total = db
         .prepare(
           `SELECT COUNT(*) AS c FROM (
              SELECT 1 FROM tweets
              WHERE author_username IS NOT NULL AND author_username != ''
+               AND (author_username LIKE ? ESCAPE '\\' OR author_name LIKE ? ESCAPE '\\')
              GROUP BY author_username
            )`
         )
-        .get().c;
-      return { total, limit: lim, offset: off, items: stmtAuthors.all(lim, off) };
+        .get(like, like).c;
+      return {
+        total,
+        limit: lim,
+        offset: off,
+        items: stmtAuthorSearch.all(like, like, lim, off),
+        follow_ready: followReady,
+      };
     }
-    const like = `%${escapeLike(query)}%`;
+
+    const where = [`t.author_username IS NOT NULL`, `t.author_username != ''`];
+    const params = [];
+    if (followFilter === '1' || followFilter === 'following') {
+      where.push('af.account_id IS NOT NULL');
+    } else if (followFilter === '0' || followFilter === 'not_following') {
+      where.push('t.author_id IS NOT NULL');
+      where.push('af.account_id IS NULL');
+    } else if (followFilter === 'unknown') {
+      where.push('t.author_id IS NULL');
+    }
+    if (query) {
+      where.push(`(t.author_username LIKE ? ESCAPE '\\' OR t.author_name LIKE ? ESCAPE '\\')`);
+      const like = `%${escapeLike(query)}%`;
+      params.push(like, like);
+    }
+    const whereSql = `WHERE ${where.join(' AND ')}`;
+    const fromSql = `
+      FROM tweets t
+      LEFT JOIN archive_following af ON af.account_id = t.author_id
+      ${whereSql}
+    `;
     const total = db
       .prepare(
         `SELECT COUNT(*) AS c FROM (
-           SELECT 1 FROM tweets
-           WHERE author_username IS NOT NULL AND author_username != ''
-             AND (author_username LIKE ? ESCAPE '\\' OR author_name LIKE ? ESCAPE '\\')
-           GROUP BY author_username
+           SELECT 1 ${fromSql} GROUP BY t.author_username
          )`
       )
-      .get(like, like).c;
-    return { total, limit: lim, offset: off, items: stmtAuthorSearch.all(like, like, lim, off) };
+      .get(...params).c;
+    const items = db
+      .prepare(
+        `SELECT t.author_username AS username, MAX(t.author_name) AS name, COUNT(*) AS c,
+                SUM(CASE WHEN t.has_media = 1 THEN 1 ELSE 0 END) AS with_media,
+                MAX(t.author_id) AS author_id,
+                MAX(CASE WHEN af.account_id IS NOT NULL THEN 1 ELSE 0 END) AS is_following
+         ${fromSql}
+         GROUP BY t.author_username
+         ORDER BY c DESC, username ASC
+         LIMIT ? OFFSET ?`
+      )
+      .all(...params, lim, off);
+    return { total, limit: lim, offset: off, items, follow_ready: followReady };
   }
 
   function parseAuthorFromJson(detailsJson) {
@@ -147,6 +273,7 @@ function createViewerQueries(db) {
         `SELECT
            author_username AS username,
            MAX(author_name) AS name,
+           ${hasAuthorId ? 'MAX(author_id) AS author_id,' : 'NULL AS author_id,'}
            COUNT(*) AS tweets,
            SUM(CASE WHEN has_media = 1 THEN 1 ELSE 0 END) AS with_media,
            CAST(MIN(CAST(tweet_id AS INTEGER)) AS TEXT) AS oldest_id,
@@ -220,12 +347,16 @@ function createViewerQueries(db) {
       .get(uname).c;
 
     const recent_media = listMedia({ author: uname, sort: 'newest', limit: 8 }).items;
+    const authorId = summary.author_id || extractAuthorId(profile);
+    const relations = relationFlags(authorId);
 
     return {
       username: summary.username,
       name: summary.name || profile?.name || summary.username,
       bio: profile?.bio || null,
       profile,
+      author_id: authorId,
+      ...relations,
       tweets: summary.tweets,
       with_media: summary.with_media || 0,
       media_items,
@@ -239,6 +370,7 @@ function createViewerQueries(db) {
         ? { tweet_id: newest.tweet_id, created_at: newest.created_at, text: newest.text }
         : null,
       recent_media,
+      follow_ready: followReady,
     };
   }
 
@@ -271,6 +403,22 @@ function createViewerQueries(db) {
         `EXISTS (SELECT 1 FROM media_items m WHERE m.tweet_id = lt.tweet_id AND m.media_type = ?)`
       );
       params.push(String(filters.mediaType));
+    }
+
+    const follow = String(filters.following || '');
+    if (followReady && follow) {
+      if (follow === '1' || follow === 'following') {
+        where.push(
+          `EXISTS (SELECT 1 FROM archive_following af WHERE af.account_id = t.author_id)`
+        );
+      } else if (follow === '0' || follow === 'not_following') {
+        where.push(`t.author_id IS NOT NULL`);
+        where.push(
+          `NOT EXISTS (SELECT 1 FROM archive_following af WHERE af.account_id = t.author_id)`
+        );
+      } else if (follow === 'unknown') {
+        where.push(`t.author_id IS NULL`);
+      }
     }
 
     const q = String(filters.q || '').trim();
@@ -326,6 +474,15 @@ function createViewerQueries(db) {
       ${whereSql}
     `;
 
+    const authorIdCol = hasAuthorId ? 't.author_id' : 'NULL AS author_id';
+    const followingCol = followReady
+      ? `(CASE
+           WHEN t.author_id IS NULL THEN NULL
+           WHEN EXISTS (SELECT 1 FROM archive_following af WHERE af.account_id = t.author_id) THEN 1
+           ELSE 0
+         END) AS is_following`
+      : 'NULL AS is_following';
+
     const total = db.prepare(`SELECT COUNT(*) AS c ${fromSql}`).get(...params).c;
     const rows = db
       .prepare(
@@ -334,6 +491,8 @@ function createViewerQueries(db) {
            lt.sort_order,
            t.author_username,
            t.author_name,
+           ${authorIdCol},
+           ${followingCol},
            t.text,
            t.created_at,
            t.fetched_at,
@@ -348,11 +507,12 @@ function createViewerQueries(db) {
       )
       .all(...params, limit, offset);
 
-    return { total, limit, offset, items: rows };
+    return { total, limit, offset, items: rows, follow_ready: followReady };
   }
 
   function getTweet(tweetId) {
     const id = String(tweetId);
+    const authorIdSelect = hasAuthorId ? 't.author_id' : 'NULL AS author_id';
     const row = db
       .prepare(
         `SELECT
@@ -363,6 +523,7 @@ function createViewerQueries(db) {
            t.tweet_id,
            t.author_username,
            t.author_name,
+           ${authorIdSelect},
            t.text,
            t.created_at,
            t.fetched_at,
@@ -385,6 +546,7 @@ function createViewerQueries(db) {
            t.tweet_id,
            t.author_username,
            t.author_name,
+           ${authorIdSelect},
            t.text,
            t.created_at,
            t.fetched_at,
@@ -448,6 +610,9 @@ function createViewerQueries(db) {
       added_at: row.added_at,
       author_username: row.author_username,
       author_name: row.author_name,
+      author_id: hasAuthorId
+        ? row.author_id || extractAuthorId(record && record.author)
+        : extractAuthorId(record && record.author),
       text: row.text,
       created_at: row.created_at,
       fetched_at: row.fetched_at,
@@ -459,8 +624,15 @@ function createViewerQueries(db) {
       error_updated_at: row.error_updated_at,
       error_details: errorDetails,
       record,
+      author: record && record.author ? record.author : null,
       media_items: mediaItems,
       media_failures: failures,
+      follow_ready: followReady,
+      ...relationFlags(
+        hasAuthorId
+          ? row.author_id || extractAuthorId(record && record.author)
+          : extractAuthorId(record && record.author)
+      ),
     };
   }
 
@@ -477,6 +649,21 @@ function createViewerQueries(db) {
     if (filters.author) {
       where.push('t.author_username = ?');
       params.push(String(filters.author));
+    }
+    const follow = String(filters.following || '');
+    if (followReady && follow) {
+      if (follow === '1' || follow === 'following') {
+        where.push(
+          `EXISTS (SELECT 1 FROM archive_following af WHERE af.account_id = t.author_id)`
+        );
+      } else if (follow === '0' || follow === 'not_following') {
+        where.push(`t.author_id IS NOT NULL`);
+        where.push(
+          `NOT EXISTS (SELECT 1 FROM archive_following af WHERE af.account_id = t.author_id)`
+        );
+      } else if (follow === 'unknown') {
+        where.push(`t.author_id IS NULL`);
+      }
     }
     const q = String(filters.q || '').trim();
     if (q) {
@@ -501,6 +688,14 @@ function createViewerQueries(db) {
       LEFT JOIN liked_tweets lt ON lt.tweet_id = m.tweet_id
       ${whereSql}
     `;
+    const authorIdCol = hasAuthorId ? 't.author_id' : 'NULL AS author_id';
+    const followingCol = followReady
+      ? `(CASE
+           WHEN t.author_id IS NULL THEN NULL
+           WHEN EXISTS (SELECT 1 FROM archive_following af WHERE af.account_id = t.author_id) THEN 1
+           ELSE 0
+         END) AS is_following`
+      : 'NULL AS is_following';
     const total = db.prepare(`SELECT COUNT(*) AS c ${fromSql}`).get(...params).c;
     const items = db
       .prepare(
@@ -514,6 +709,8 @@ function createViewerQueries(db) {
            m.download_status,
            t.author_username,
            t.author_name,
+           ${authorIdCol},
+           ${followingCol},
            t.text,
            t.created_at,
            ts.status
@@ -527,7 +724,7 @@ function createViewerQueries(db) {
         guessed_filename: row.local_filename || filenameFromUrl(row.remote_url),
       }));
 
-    return { total, limit, offset, items };
+    return { total, limit, offset, items, follow_ready: followReady };
   }
 
   function listErrors(filters = {}) {
@@ -666,6 +863,7 @@ function createViewerQueries(db) {
 
   return {
     getStats,
+    getArchiveMeta,
     listAuthors,
     getAuthor,
     listTweets,
@@ -675,6 +873,7 @@ function createViewerQueries(db) {
     listTables,
     browseTable,
     runSelect,
+    followReady,
   };
 }
 

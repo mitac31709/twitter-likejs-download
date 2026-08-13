@@ -28,6 +28,7 @@ const state = {
   status: '',
   mediaType: '',
   hasMedia: '',
+  following: '',
   sort: 'liked',
   errorType: '',
   author: '',
@@ -136,6 +137,12 @@ function mediaHoverText(f, author) {
   return [head, mediaDetailParts(f).join(' · ')].filter(Boolean).join('\n');
 }
 
+function followBadge(isFollowing) {
+  if (isFollowing === 1 || isFollowing === true) return `<span class="badge following">フォロー中</span>`;
+  if (isFollowing === 0 || isFollowing === false) return `<span class="badge not-following">未フォロー</span>`;
+  return '';
+}
+
 function statusBadge(status, errorType) {
   if (errorType && !status) return `<span class="badge error">${esc(errorType)}</span>`;
   const st = status || 'pending';
@@ -149,6 +156,7 @@ function queryString(extra = {}) {
     status: state.status,
     mediaType: state.mediaType,
     hasMedia: state.hasMedia,
+    following: state.following,
     sort: state.sort,
     author: state.author,
     errorType: state.errorType,
@@ -210,11 +218,19 @@ function renderStats() {
     ['ツイート', s.tweets],
     ['成功', s.status.successful],
     ['失敗', s.status.failed],
-    ['未処理', s.pending],
-    ['エラー', s.errors],
+    ['フォロー', s.archive && s.archive.following],
+    ['フォロワー', s.archive && s.archive.followers],
   ]
+    .filter(([, n]) => n != null)
     .map(([label, n]) => `<div class="stat"><b>${Number(n).toLocaleString()}</b><span>${label}</span></div>`)
     .join('');
+  const hint = $('archive-hint');
+  if (hint) {
+    hint.hidden = !!(s.archive && s.archive.follow_ready);
+    hint.textContent = s.archive && s.archive.follow_ready
+      ? ''
+      : 'フォロー絞り込みには npm run archive:import が必要です';
+  }
 }
 
 function renderAuthors() {
@@ -223,7 +239,9 @@ function renderAuthors() {
     .map((a) => {
       const active = current === a.username ? ' is-active' : '';
       return `<button type="button" class="author-item${active}" data-author="${esc(a.username)}">
-        <span>@${esc(a.username)}<br><small>${esc(a.name || '')}</small></span>
+        <span>@${esc(a.username)}<br><small>${esc(a.name || '')}${
+          a.is_following === 1 ? ' · フォロー中' : a.is_following === 0 ? ' · 未フォロー' : ''
+        }</small></span>
         <span class="n">${a.c}</span>
       </button>`;
     })
@@ -301,7 +319,9 @@ function feedCardHtml(t) {
         <div class="card-main">
           <div class="card-head">
             ${who}
-            <div class="meta">${statusBadge(t.status, t.error_type)}<span>${esc(fmtDate(t.created_at))}</span></div>
+            <div class="meta">${followBadge(t.is_following)}${statusBadge(t.status, t.error_type)}<span>${esc(
+              fmtDate(t.created_at)
+            )}</span></div>
           </div>
           <div class="text">${esc(t.text || '')}</div>
           ${mediaGrid(t.files, t.tweet_id, t.author_username)}
@@ -348,7 +368,7 @@ function errorRowHtml(e) {
 
 function authorCardHtml(a) {
   return `<button type="button" class="author-card" data-open-author="${esc(a.username)}">
-    <div class="who">${esc(a.name || a.username)}</div>
+    <div class="who">${esc(a.name || a.username)} ${followBadge(a.is_following)}</div>
     <div class="handle">@${esc(a.username)}</div>
     <div class="n">${Number(a.c).toLocaleString()} 件${a.with_media ? ` · メディア ${Number(a.with_media).toLocaleString()}` : ''}</div>
   </button>`;
@@ -370,23 +390,38 @@ function profileHtml(p) {
     })
     .join('');
   const types = (p.media_types || []).map((t) => `${t.media_type} ${t.c}`).join(' · ');
+  const stats = p.profile && p.profile.statistics ? p.profile.statistics : null;
   return `<section class="profile">
     ${hero ? `<div class="profile-hero">${hero}</div>` : ''}
     <div class="profile-head">
       <div class="profile-avatar" aria-hidden="true">${esc(initial)}</div>
       <div>
-        <h1>${esc(p.name || p.username)}</h1>
-        <div class="muted">@${esc(p.username)}</div>
+        <h1>${esc(p.name || p.username)} ${followBadge(p.is_following)}</h1>
+        <div class="muted">@${esc(p.username)}${p.author_id ? ` · id ${esc(p.author_id)}` : ''}</div>
       </div>
     </div>
     ${p.bio ? `<p class="profile-bio">${esc(p.bio)}</p>` : ''}
+    <div class="profile-meta">
+      ${p.is_follower ? '<span class="badge following">フォロワー</span>' : ''}
+      ${p.is_blocked ? '<span class="badge not-following">ブロック中</span>' : ''}
+      ${p.is_muted ? '<span class="badge">ミュート</span>' : ''}
+      ${p.profile && p.profile.verified ? '<span class="badge following">認証済み</span>' : ''}
+      ${p.profile && p.profile.location ? `<span>${esc(p.profile.location)}</span>` : ''}
+      ${p.profile && p.profile.url ? `<span><a href="${esc(p.profile.url)}" target="_blank" rel="noreferrer">${esc(p.profile.url)}</a></span>` : ''}
+    </div>
     <div class="profile-stats">
-      <div><b>${Number(p.tweets).toLocaleString()}</b><span>ツイート</span></div>
+      <div><b>${Number(p.tweets).toLocaleString()}</b><span>いいね済み</span></div>
       <div><b>${Number(p.with_media).toLocaleString()}</b><span>メディア付き</span></div>
       <div><b>${Number(p.media_items).toLocaleString()}</b><span>メディア</span></div>
+      ${
+        stats
+          ? `<div><b>${Number(stats.followersCount || 0).toLocaleString()}</b><span>フォロワー</span></div>
+             <div><b>${Number(stats.friendsCount || 0).toLocaleString()}</b><span>フォロー</span></div>
+             <div><b>${Number(stats.statusesCount || 0).toLocaleString()}</b><span>投稿数</span></div>`
+          : ''
+      }
       <div><b>${Number(p.status.successful || 0).toLocaleString()}</b><span>成功</span></div>
       <div><b>${Number(p.status.failed || 0).toLocaleString()}</b><span>失敗</span></div>
-      <div><b>${Number(p.errors || 0).toLocaleString()}</b><span>エラー</span></div>
     </div>
     <div class="profile-meta">
       ${p.oldest ? `<span>最古 ${esc(fmtDate(p.oldest.created_at))}</span>` : ''}
@@ -858,6 +893,8 @@ async function selectTweet(id) {
     const tweet = await api(`/api/tweets/${encodeURIComponent(id)}`);
     state.tweet = tweet;
     const xUrl = `https://x.com/i/web/status/${encodeURIComponent(id)}`;
+    const author = tweet.author || (tweet.record && tweet.record.author) || null;
+    const aStats = author && author.statistics ? author.statistics : null;
     $('ins-body').innerHTML = `
       <dl class="kv">
         <dt>投稿者</dt><dd>${
@@ -868,6 +905,21 @@ async function selectTweet(id) {
             : tweet.author_name
               ? esc(tweet.author_name)
               : '—'
+        }</dd>
+        <dt>関係</dt><dd>${followBadge(tweet.is_following) || '—'}${
+          tweet.is_follower ? ' <span class="badge following">フォロワー</span>' : ''
+        }${tweet.is_blocked ? ' <span class="badge not-following">ブロック</span>' : ''}${
+          tweet.is_muted ? ' <span class="badge">ミュート</span>' : ''
+        }</dd>
+        <dt>account id</dt><dd class="mono">${esc(tweet.author_id || '—')}</dd>
+        <dt>bio</dt><dd>${esc((author && author.bio) || '—')}</dd>
+        <dt>所在地</dt><dd>${esc((author && author.location) || '—')}</dd>
+        <dt>投稿者統計</dt><dd>${
+          aStats
+            ? `フォロワー ${Number(aStats.followersCount || 0).toLocaleString()} · フォロー ${Number(
+                aStats.friendsCount || 0
+              ).toLocaleString()} · 投稿 ${Number(aStats.statusesCount || 0).toLocaleString()}`
+            : '—'
         }</dd>
         <dt>投稿</dt><dd>${esc(fmtDate(tweet.created_at))}</dd>
         <dt>取得</dt><dd>${esc(fmtDate(tweet.fetched_at))}</dd>
@@ -1101,6 +1153,10 @@ function bind() {
   });
   $('has-media').addEventListener('change', (e) => {
     state.hasMedia = e.target.value;
+    reload();
+  });
+  $('following').addEventListener('change', (e) => {
+    state.following = e.target.value;
     reload();
   });
   $('sort').addEventListener('change', (e) => {

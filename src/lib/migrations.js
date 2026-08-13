@@ -1,6 +1,6 @@
 'use strict';
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const DDL = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -71,11 +71,60 @@ CREATE TABLE IF NOT EXISTS likes_checkpoint (
 );
 `;
 
+function currentVersion(db) {
+  try {
+    const row = db.prepare('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1').get();
+    return row ? Number(row.version) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function tableHasColumn(db, table, column) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  return cols.some((c) => c.name === column);
+}
+
+function migrateToV2(db) {
+  if (!tableHasColumn(db, 'tweets', 'author_id')) {
+    db.exec('ALTER TABLE tweets ADD COLUMN author_id TEXT');
+  }
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_tweets_author_username ON tweets(author_username);
+    CREATE INDEX IF NOT EXISTS idx_tweets_author_id ON tweets(author_id);
+    CREATE TABLE IF NOT EXISTS archive_following (
+      account_id TEXT PRIMARY KEY
+    );
+    CREATE TABLE IF NOT EXISTS archive_followers (
+      account_id TEXT PRIMARY KEY
+    );
+    CREATE TABLE IF NOT EXISTS archive_blocks (
+      account_id TEXT PRIMARY KEY
+    );
+    CREATE TABLE IF NOT EXISTS archive_mutes (
+      account_id TEXT PRIMARY KEY
+    );
+    CREATE TABLE IF NOT EXISTS archive_meta (
+      key TEXT PRIMARY KEY,
+      value_json TEXT,
+      updated_at TEXT
+    );
+  `);
+}
+
 function runMigrations(db) {
   db.exec(DDL);
-  const row = db.prepare('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1').get();
-  if (!row) {
-    db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(SCHEMA_VERSION);
+  let version = currentVersion(db);
+  if (!version) {
+    db.prepare('INSERT INTO schema_migrations (version) VALUES (1)').run();
+    version = 1;
+  }
+  if (version < 2) {
+    migrateToV2(db);
+    db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (2)').run();
+  } else {
+    // Idempotent ensure for DBs that already claim v2 but were partially migrated.
+    migrateToV2(db);
   }
 }
 
