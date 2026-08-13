@@ -1268,8 +1268,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_db",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "db.js"
     },
     {
@@ -1279,8 +1279,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_db_path",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "path"
     },
     {
@@ -1290,8 +1290,8 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "src_lib_db_database",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "database"
     },
     {
@@ -1301,8 +1301,8 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "src_lib_db_fs",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "fs"
     },
     {
@@ -1312,8 +1312,8 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "src_lib_db_ensureenvloaded_resolveconfig",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "{ ensureenvloaded, resolveconfig }"
     },
     {
@@ -1323,8 +1323,8 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "src_lib_db_runmigrations",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "{ runmigrations }"
     },
     {
@@ -1347,8 +1347,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_db_getdb",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "getdb()"
     },
     {
@@ -1383,8 +1383,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_db_withtransaction",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "withtransaction()"
     },
     {
@@ -1394,8 +1394,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_error_manager",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
       "norm_label": "error-manager.js"
     },
     {
@@ -1405,8 +1405,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_error_manager_createstatestore",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
       "norm_label": "{ createstatestore }"
     },
     {
@@ -1416,8 +1416,8 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "src_lib_error_manager_error_types_determineerrortype",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
       "norm_label": "{ error_types, determineerrortype }"
     },
     {
@@ -1427,8 +1427,8 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "src_lib_error_manager_getdb",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
       "norm_label": "{ getdb }"
     },
     {
@@ -1441,7 +1441,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": "errormanager"
     },
     {
@@ -1452,8 +1452,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_constructor",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": ".constructor()"
     },
     {
@@ -1465,7 +1465,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_setbatchmode",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".setbatchmode()"
     },
     {
@@ -1477,7 +1477,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_adderror",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".adderror()"
     },
     {
@@ -1489,7 +1489,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_haserror",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".haserror()"
     },
     {
@@ -1501,7 +1501,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_geterror",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".geterror()"
     },
     {
@@ -1513,7 +1513,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_removeerror",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".removeerror()"
     },
     {
@@ -1525,7 +1525,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_geterrorsbytype",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".geterrorsbytype()"
     },
     {
@@ -1537,7 +1537,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_geterrorsbyretrycount",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".geterrorsbyretrycount()"
     },
     {
@@ -1549,7 +1549,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_getstatistics",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".getstatistics()"
     },
     {
@@ -1561,7 +1561,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_geterrorlist",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".geterrorlist()"
     },
     {
@@ -1573,7 +1573,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_clearerror",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".clearerror()"
     },
     {
@@ -1585,7 +1585,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_clearallerrors",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".clearallerrors()"
     },
     {
@@ -1597,7 +1597,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_saveerrors",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".saveerrors()"
     },
     {
@@ -1609,7 +1609,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_printsummary",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".printsummary()"
     },
     {
@@ -1621,7 +1621,7 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_preparetweetforretry",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".preparetweetforretry()"
     },
     {
@@ -1633,8 +1633,20 @@
       "_origin": "ast",
       "id": "src_lib_error_manager_errormanager_prepareallfailedforretry",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": ".prepareallfailedforretry()"
+    },
+    {
+      "label": ".reclassifyErrors()",
+      "file_type": "code",
+      "source_file": "src/lib/error-manager.js",
+      "source_location": "L77",
+      "_callable": true,
+      "_origin": "ast",
+      "id": "src_lib_error_manager_errormanager_reclassifyerrors",
+      "community": 7,
+      "community_name": "createStateStore",
+      "norm_label": ".reclassifyerrors()"
     },
     {
       "label": "error-types.js",
@@ -1659,10 +1671,34 @@
       "norm_label": "error_types"
     },
     {
+      "label": "collectErrorText()",
+      "file_type": "code",
+      "source_file": "src/lib/error-types.js",
+      "source_location": "L17",
+      "_callable": true,
+      "_origin": "ast",
+      "id": "src_lib_error_types_collecterrortext",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
+      "norm_label": "collecterrortext()"
+    },
+    {
+      "label": "inferClassifyContext()",
+      "file_type": "code",
+      "source_file": "src/lib/error-types.js",
+      "source_location": "L27",
+      "_callable": true,
+      "_origin": "ast",
+      "id": "src_lib_error_types_inferclassifycontext",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
+      "norm_label": "inferclassifycontext()"
+    },
+    {
       "label": "determineErrorType()",
       "file_type": "code",
       "source_file": "src/lib/error-types.js",
-      "source_location": "L16",
+      "source_location": "L38",
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_error_types_determineerrortype",
@@ -1674,12 +1710,12 @@
       "label": "formatErrorListItem()",
       "file_type": "code",
       "source_file": "src/lib/error-types.js",
-      "source_location": "L51",
+      "source_location": "L112",
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_error_types_formaterrorlistitem",
-      "community": 2,
-      "community_name": "media-check-and-download.js",
+      "community": 7,
+      "community_name": "createStateStore",
       "norm_label": "formaterrorlistitem()"
     },
     {
@@ -1689,8 +1725,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_like_js",
-      "community": 6,
-      "community_name": "migrate-from-json.js",
+      "community": 30,
+      "community_name": "like-js.js",
       "norm_label": "like-js.js"
     },
     {
@@ -1700,8 +1736,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_like_js_fs",
-      "community": 6,
-      "community_name": "migrate-from-json.js",
+      "community": 30,
+      "community_name": "like-js.js",
       "norm_label": "fs"
     },
     {
@@ -1711,8 +1747,8 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "src_lib_like_js_paths",
-      "community": 6,
-      "community_name": "migrate-from-json.js",
+      "community": 30,
+      "community_name": "like-js.js",
       "norm_label": "paths"
     },
     {
@@ -1722,8 +1758,8 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "src_lib_like_js_likedrepo",
-      "community": 6,
-      "community_name": "migrate-from-json.js",
+      "community": 30,
+      "community_name": "like-js.js",
       "norm_label": "likedrepo"
     },
     {
@@ -1746,8 +1782,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_like_js_synclikedtweetsfromlikejs",
-      "community": 6,
-      "community_name": "migrate-from-json.js",
+      "community": 16,
+      "community_name": "redownload-status-only.js",
       "norm_label": "synclikedtweetsfromlikejs()"
     },
     {
@@ -1860,8 +1896,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_likes_sync_loadrettiwtapikeyfromconfig",
-      "community": 1,
-      "community_name": "config.js",
+      "community": 0,
+      "community_name": "fetch-likes-api-direct.js",
       "norm_label": "loadrettiwtapikeyfromconfig()"
     },
     {
@@ -2547,8 +2583,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_migrations",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "migrations.js"
     },
     {
@@ -2559,8 +2595,8 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_migrations_runmigrations",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "runmigrations()"
     },
     {
@@ -2570,8 +2606,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_paths",
-      "community": 6,
-      "community_name": "migrate-from-json.js",
+      "community": 11,
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "paths.js"
     },
     {
@@ -2581,8 +2617,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_paths_path",
-      "community": 6,
-      "community_name": "migrate-from-json.js",
+      "community": 11,
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "path"
     },
     {
@@ -2592,8 +2628,8 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "src_lib_paths_root",
-      "community": 6,
-      "community_name": "migrate-from-json.js",
+      "community": 11,
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "root"
     },
     {
@@ -2603,8 +2639,8 @@
       "source_location": "L11",
       "_origin": "ast",
       "id": "src_lib_paths_paths",
-      "community": 6,
-      "community_name": "migrate-from-json.js",
+      "community": 11,
+      "community_name": "capture-likes-api-spec-playwright.js",
       "norm_label": "paths"
     },
     {
@@ -2696,8 +2732,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_checkpoint",
-      "community": 0,
-      "community_name": "fetch-likes-api-direct.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "checkpoint.js"
     },
     {
@@ -2707,8 +2743,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_checkpoint_getdb",
-      "community": 0,
-      "community_name": "fetch-likes-api-direct.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "{ getdb }"
     },
     {
@@ -2730,8 +2766,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets",
-      "community": 0,
-      "community_name": "fetch-likes-api-direct.js",
+      "community": 30,
+      "community_name": "like-js.js",
       "norm_label": "liked-tweets.js"
     },
     {
@@ -2741,8 +2777,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_liked_tweets_getdb",
-      "community": 0,
-      "community_name": "fetch-likes-api-direct.js",
+      "community": 30,
+      "community_name": "like-js.js",
       "norm_label": "{ getdb }"
     },
     {
@@ -2764,7 +2800,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_media",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "media.js"
     },
@@ -2775,7 +2811,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_media_getdb",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "{ getdb }"
     },
@@ -2787,7 +2823,7 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_media_createmediarepo",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "createmediarepo()"
     },
@@ -2798,8 +2834,8 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_errors",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "tweet-errors.js"
     },
     {
@@ -2809,8 +2845,8 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_errors_getdb",
-      "community": 7,
-      "community_name": "state-store.js",
+      "community": 22,
+      "community_name": "db.js",
       "norm_label": "{ getdb }"
     },
     {
@@ -2822,7 +2858,7 @@
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_errors_createtweeterrorsrepo",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": "createtweeterrorsrepo()"
     },
     {
@@ -2832,7 +2868,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "tweet-status.js"
     },
@@ -2843,7 +2879,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status_getdb",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "{ getdb }"
     },
@@ -2855,7 +2891,7 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweet_status_createtweetstatusrepo",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "createtweetstatusrepo()"
     },
@@ -2866,7 +2902,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_repositories_tweets",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "tweets.js"
     },
@@ -2877,7 +2913,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_repositories_tweets_getdb",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "{ getdb }"
     },
@@ -2889,7 +2925,7 @@
       "_callable": true,
       "_origin": "ast",
       "id": "src_lib_repositories_tweets_createtweetsrepo",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "createtweetsrepo()"
     },
@@ -2900,7 +2936,7 @@
       "source_location": "L1",
       "_origin": "ast",
       "id": "src_lib_state_store",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "state-store.js"
     },
@@ -2911,7 +2947,7 @@
       "source_location": "L3",
       "_origin": "ast",
       "id": "src_lib_state_store_createlikedtweetsrepo",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "{ createlikedtweetsrepo }"
     },
@@ -2922,7 +2958,7 @@
       "source_location": "L4",
       "_origin": "ast",
       "id": "src_lib_state_store_createtweetstatusrepo",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "{ createtweetstatusrepo }"
     },
@@ -2933,7 +2969,7 @@
       "source_location": "L5",
       "_origin": "ast",
       "id": "src_lib_state_store_createtweeterrorsrepo",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "{ createtweeterrorsrepo }"
     },
@@ -2944,7 +2980,7 @@
       "source_location": "L6",
       "_origin": "ast",
       "id": "src_lib_state_store_createtweetsrepo",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "{ createtweetsrepo }"
     },
@@ -2955,7 +2991,7 @@
       "source_location": "L7",
       "_origin": "ast",
       "id": "src_lib_state_store_createmediarepo",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "{ createmediarepo }"
     },
@@ -2966,20 +3002,20 @@
       "source_location": "L8",
       "_origin": "ast",
       "id": "src_lib_state_store_createcheckpointrepo",
-      "community": 7,
+      "community": 21,
       "community_name": "state-store.js",
       "norm_label": "{ createcheckpointrepo }"
     },
     {
-      "label": "{ ERROR_TYPES, determineErrorType, formatErrorListItem }",
+      "label": "{ ERROR_TYPES, determineErrorType, formatErrorListItem, inferClassifyContext }",
       "file_type": "code",
       "source_file": "src/lib/state-store.js",
       "source_location": "L9",
       "_origin": "ast",
-      "id": "src_lib_state_store_error_types_determineerrortype_formaterrorlistitem",
-      "community": 7,
+      "id": "src_lib_state_store_error_types_determineerrortype_formaterrorlistitem_inferclassifycontext",
+      "community": 21,
       "community_name": "state-store.js",
-      "norm_label": "{ error_types, determineerrortype, formaterrorlistitem }"
+      "norm_label": "{ error_types, determineerrortype, formaterrorlistitem, inferclassifycontext }"
     },
     {
       "label": "createStateStore()",
@@ -2990,7 +3026,7 @@
       "_origin": "ast",
       "id": "src_lib_state_store_createstatestore",
       "community": 7,
-      "community_name": "state-store.js",
+      "community_name": "createStateStore",
       "norm_label": "createstatestore()"
     },
     {
@@ -4508,7 +4544,7 @@
       "label": "listErrors()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L33",
+      "source_location": "L34",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_listerrors",
@@ -4520,7 +4556,7 @@
       "label": "clearError()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L75",
+      "source_location": "L76",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_clearerror",
@@ -4532,7 +4568,7 @@
       "label": "clearAllErrors()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L89",
+      "source_location": "L90",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_clearallerrors",
@@ -4544,7 +4580,7 @@
       "label": "retryTweet()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L95",
+      "source_location": "L96",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_retrytweet",
@@ -4553,10 +4589,22 @@
       "norm_label": "retrytweet()"
     },
     {
+      "label": "printReclassifyResult()",
+      "file_type": "code",
+      "source_file": "src/tools/error-utils.js",
+      "source_location": "L113",
+      "_callable": true,
+      "_origin": "ast",
+      "id": "src_tools_error_utils_printreclassifyresult",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
+      "norm_label": "printreclassifyresult()"
+    },
+    {
       "label": "retryAllFailed()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L112",
+      "source_location": "L124",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_retryallfailed",
@@ -4568,7 +4616,7 @@
       "label": "showErrorsByType()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L125",
+      "source_location": "L137",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_showerrorsbytype",
@@ -4580,7 +4628,7 @@
       "label": "main()",
       "file_type": "code",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L171",
+      "source_location": "L183",
       "_callable": true,
       "_origin": "ast",
       "id": "src_tools_error_utils_main",
@@ -5481,6 +5529,50 @@
       "community": 17,
       "community_name": "config.test.js",
       "norm_label": "withtempenv()"
+    },
+    {
+      "label": "error-types.test.js",
+      "file_type": "code",
+      "source_file": "test/error-types.test.js",
+      "source_location": "L1",
+      "_origin": "ast",
+      "id": "test_error_types_test",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
+      "norm_label": "error-types.test.js"
+    },
+    {
+      "label": "{ describe, it }",
+      "file_type": "code",
+      "source_file": "test/error-types.test.js",
+      "source_location": "L3",
+      "_origin": "ast",
+      "id": "test_error_types_test_describe_it",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
+      "norm_label": "{ describe, it }"
+    },
+    {
+      "label": "assert",
+      "file_type": "code",
+      "source_file": "test/error-types.test.js",
+      "source_location": "L4",
+      "_origin": "ast",
+      "id": "test_error_types_test_assert",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
+      "norm_label": "assert"
+    },
+    {
+      "label": "{ ERROR_TYPES, determineErrorType, inferClassifyContext }",
+      "file_type": "code",
+      "source_file": "test/error-types.test.js",
+      "source_location": "L5",
+      "_origin": "ast",
+      "id": "test_error_types_test_error_types_determineerrortype_inferclassifycontext",
+      "community": 2,
+      "community_name": "media-check-and-download.js",
+      "norm_label": "{ error_types, determineerrortype, inferclassifycontext }"
     },
     {
       "label": "runtime-context.test.js",
@@ -8074,7 +8166,7 @@
       "confidence": "EXTRACTED",
       "confidence_score": 1.0,
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L172",
+      "source_location": "L184",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -10201,6 +10293,17 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "src/lib/error-manager.js",
+      "source_location": "L77",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_error_manager_errormanager",
+      "target": "src_lib_error_manager_errormanager_reclassifyerrors",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "method",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/error-manager.js",
       "source_location": "L33",
       "weight": 1.0,
       "_origin": "ast",
@@ -10272,7 +10375,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L132",
+      "source_location": "L159",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -10284,7 +10387,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/repositories/tweet-errors.js",
-      "source_location": "L87",
+      "source_location": "L93",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_repositories_tweet_errors_createtweeterrorsrepo",
@@ -10296,7 +10399,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/repositories/tweet-errors.js",
-      "source_location": "L86",
+      "source_location": "L92",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_repositories_tweet_errors_createtweeterrorsrepo",
@@ -10308,7 +10411,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/repositories/tweet-errors.js",
-      "source_location": "L89",
+      "source_location": "L95",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_repositories_tweet_errors_createtweeterrorsrepo",
@@ -10320,7 +10423,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L138",
+      "source_location": "L165",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -10332,7 +10435,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L139",
+      "source_location": "L166",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -10344,7 +10447,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/repositories/tweet-errors.js",
-      "source_location": "L91",
+      "source_location": "L98",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_repositories_tweet_errors_createtweeterrorsrepo",
@@ -10356,7 +10459,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L140",
+      "source_location": "L167",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -10368,7 +10471,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/repositories/tweet-errors.js",
-      "source_location": "L90",
+      "source_location": "L96",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_repositories_tweet_errors_createtweeterrorsrepo",
@@ -10380,7 +10483,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L143",
+      "source_location": "L171",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -10392,7 +10495,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L144",
+      "source_location": "L172",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -10400,9 +10503,32 @@
     },
     {
       "relation": "indirect_call",
+      "context": "collection",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "source_file": "src/lib/state-store.js",
+      "source_location": "L170",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_state_store_createstatestore",
+      "target": "src_lib_error_manager_errormanager_reclassifyerrors"
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/error-types.js",
+      "source_location": "L17",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_error_types",
+      "target": "src_lib_error_types_collecterrortext",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "indirect_call",
       "confidence": "INFERRED",
       "source_file": "src/lib/error-types.js",
-      "source_location": "L63",
+      "source_location": "L124",
       "weight": 1.0,
       "_origin": "ast",
       "context": "collection",
@@ -10425,12 +10551,24 @@
       "relation": "indirect_call",
       "confidence": "INFERRED",
       "source_file": "src/lib/error-types.js",
-      "source_location": "L64",
+      "source_location": "L126",
       "weight": 1.0,
       "_origin": "ast",
       "context": "collection",
       "source": "src_lib_error_types",
       "target": "src_lib_error_types_formaterrorlistitem",
+      "confidence_score": 0.5
+    },
+    {
+      "relation": "indirect_call",
+      "confidence": "INFERRED",
+      "source_file": "src/lib/error-types.js",
+      "source_location": "L125",
+      "weight": 1.0,
+      "_origin": "ast",
+      "context": "collection",
+      "source": "src_lib_error_types",
+      "target": "src_lib_error_types_inferclassifycontext",
       "confidence_score": 0.5
     },
     {
@@ -10497,6 +10635,18 @@
       "relation": "imports_from",
       "context": "import",
       "confidence": "EXTRACTED",
+      "source_file": "test/error-types.test.js",
+      "source_location": "L5",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "test_error_types_test",
+      "target": "src_lib_error_types",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports_from",
+      "context": "import",
+      "confidence": "EXTRACTED",
       "source_file": "test/state-store.test.js",
       "source_location": "L10",
       "weight": 1.0,
@@ -10569,12 +10719,72 @@
       "relation": "imports",
       "context": "import",
       "confidence": "EXTRACTED",
+      "source_file": "test/error-types.test.js",
+      "source_location": "L5",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "test_error_types_test",
+      "target": "src_lib_error_types_error_types",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
       "source_file": "test/state-store.test.js",
       "source_location": "L10",
       "weight": 1.0,
       "_origin": "ast",
       "source": "test_state_store_test",
       "target": "src_lib_error_types_error_types",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/error-types.js",
+      "source_location": "L39",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_error_types_determineerrortype",
+      "target": "src_lib_error_types_collecterrortext",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "src/lib/state-store.js",
+      "source_location": "L9",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_state_store",
+      "target": "src_lib_error_types_inferclassifycontext",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "src/lib/state-store.js",
+      "source_location": "L117",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_lib_state_store_createstatestore",
+      "target": "src_lib_error_types_inferclassifycontext"
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "test/error-types.test.js",
+      "source_location": "L5",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "test_error_types_test",
+      "target": "src_lib_error_types_inferclassifycontext",
       "confidence_score": 1.0
     },
     {
@@ -10595,7 +10805,7 @@
       "confidence": "INFERRED",
       "confidence_score": 0.8,
       "source_file": "src/lib/state-store.js",
-      "source_location": "L146",
+      "source_location": "L174",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store_createstatestore",
@@ -10648,6 +10858,18 @@
       "_origin": "ast",
       "source": "src_pipeline_media_check_and_download_processtweetdir",
       "target": "src_lib_error_types_determineerrortype"
+    },
+    {
+      "relation": "imports",
+      "context": "import",
+      "confidence": "EXTRACTED",
+      "source_file": "test/error-types.test.js",
+      "source_location": "L5",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "test_error_types_test",
+      "target": "src_lib_error_types_determineerrortype",
+      "confidence_score": 1.0
     },
     {
       "relation": "imports",
@@ -13620,7 +13842,7 @@
       "relation": "indirect_call",
       "confidence": "INFERRED",
       "source_file": "src/lib/repositories/tweet-errors.js",
-      "source_location": "L98",
+      "source_location": "L105",
       "weight": 1.0,
       "_origin": "ast",
       "context": "collection",
@@ -13842,7 +14064,7 @@
       "relation": "indirect_call",
       "confidence": "INFERRED",
       "source_file": "src/lib/state-store.js",
-      "source_location": "L151",
+      "source_location": "L179",
       "weight": 1.0,
       "_origin": "ast",
       "context": "collection",
@@ -13891,7 +14113,7 @@
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_lib_state_store",
-      "target": "src_lib_state_store_error_types_determineerrortype_formaterrorlistitem",
+      "target": "src_lib_state_store_error_types_determineerrortype_formaterrorlistitem_inferclassifycontext",
       "confidence_score": 1.0
     },
     {
@@ -15976,7 +16198,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L89",
+      "source_location": "L90",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -15987,7 +16209,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L75",
+      "source_location": "L76",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -16020,7 +16242,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L33",
+      "source_location": "L34",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -16031,11 +16253,22 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L171",
+      "source_location": "L183",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
       "target": "src_tools_error_utils_main",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "src/tools/error-utils.js",
+      "source_location": "L113",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_tools_error_utils",
+      "target": "src_tools_error_utils_printreclassifyresult",
       "confidence_score": 1.0
     },
     {
@@ -16053,7 +16286,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L112",
+      "source_location": "L124",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -16064,7 +16297,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L95",
+      "source_location": "L96",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -16075,7 +16308,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L125",
+      "source_location": "L137",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils",
@@ -16087,7 +16320,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L199",
+      "source_location": "L220",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -16099,7 +16332,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L176",
+      "source_location": "L188",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -16111,7 +16344,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L182",
+      "source_location": "L199",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -16123,7 +16356,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L185",
+      "source_location": "L202",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -16135,7 +16368,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L188",
+      "source_location": "L205",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -16147,7 +16380,19 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L191",
+      "source_location": "L193",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "src_tools_error_utils_main",
+      "target": "src_tools_error_utils_printreclassifyresult",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "calls",
+      "context": "call",
+      "confidence": "EXTRACTED",
+      "source_file": "src/tools/error-utils.js",
+      "source_location": "L208",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -16159,7 +16404,7 @@
       "context": "call",
       "confidence": "EXTRACTED",
       "source_file": "src/tools/error-utils.js",
-      "source_location": "L194",
+      "source_location": "L215",
       "weight": 1.0,
       "_origin": "ast",
       "source": "src_tools_error_utils_main",
@@ -17404,6 +17649,39 @@
     {
       "relation": "contains",
       "confidence": "EXTRACTED",
+      "source_file": "test/error-types.test.js",
+      "source_location": "L4",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "test_error_types_test",
+      "target": "test_error_types_test_assert",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "test/error-types.test.js",
+      "source_location": "L3",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "test_error_types_test",
+      "target": "test_error_types_test_describe_it",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "test/error-types.test.js",
+      "source_location": "L5",
+      "weight": 1.0,
+      "_origin": "ast",
+      "source": "test_error_types_test",
+      "target": "test_error_types_test_error_types_determineerrortype_inferclassifycontext",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
       "source_file": "test/runtime-context.test.js",
       "source_location": "L4",
       "weight": 1.0,
@@ -18591,5 +18869,5 @@
     }
   ],
   "hyperedges": [],
-  "built_at_commit": "cbf4f107b80238804432153bb6aaa71c9ba6a3c5"
+  "built_at_commit": "dcb2745f24e99d21184e160d8f658dbc47e1cbd6"
 }

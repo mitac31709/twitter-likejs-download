@@ -6,7 +6,7 @@
   "4": "scripts",
   "5": "Redownload Images with Originals",
   "6": "migrate-from-json.js",
-  "7": "state-store.js",
+  "7": "createStateStore",
   "8": "app-context.js",
   "9": "dependencies",
   "10": "add-exif-to-images.js",
@@ -20,11 +20,14 @@
   "18": "Tagging and Uploading",
   "19": "User Likes Analysis",
   "20": "better-sqlite3",
+  "21": "state-store.js",
+  "22": "db.js",
   "23": "Ollama Graphification",
   "24": "Following List Management",
   "25": "Check Script Execution",
   "26": "Media Download Script Execution",
   "27": "Script Check",
   "28": "Word Cloud Generation",
-  "29": "twitter-likejs-download"
+  "29": "twitter-likejs-download",
+  "30": "like-js.js"
 }
