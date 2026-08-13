@@ -243,6 +243,22 @@ describe('viewer http', () => {
   });
 });
 
+describe('viewer listen urls', () => {
+  const { isTailscaleV4, listListenUrls } = require('../src/viewer/server');
+
+  it('classifies Tailscale CGNAT and lists wildcard addresses', () => {
+    assert.equal(isTailscaleV4('100.64.0.1'), true);
+    assert.equal(isTailscaleV4('100.127.1.2'), true);
+    assert.equal(isTailscaleV4('100.63.0.1'), false);
+    assert.equal(isTailscaleV4('192.168.1.10'), false);
+    const loopback = listListenUrls('127.0.0.1', 3847);
+    assert.deepEqual(loopback.local, ['http://127.0.0.1:3847']);
+    assert.deepEqual(loopback.lan, []);
+    const all = listListenUrls('0.0.0.0', 3847);
+    assert.ok(all.local.includes('http://127.0.0.1:3847'));
+  });
+});
+
 describe('viewer files', () => {
   it('classifies media and extracts filenames', () => {
     assert.equal(kindOf('a.JPG'), 'image');

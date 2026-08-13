@@ -3,11 +3,12 @@
 const http = require('http');
 const fs = require('fs');
 const fsp = require('fs/promises');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const Database = require('better-sqlite3');
 const sharp = require('sharp');
-const { ensureEnvLoaded, resolveConfig, envInt } = require('../lib/config');
+const { ensureEnvLoaded, resolveConfig, envInt, envString } = require('../lib/config');
 const { createViewerQueries } = require('./queries');
 const {
   listTweetFiles,
@@ -167,6 +168,67 @@ function createThumbLimiter(max = 2) {
   return { run };
 }
 
+function isIpv4(family) {
+  return family === 'IPv4' || family === 4;
+}
+
+function isTailscaleV4(addr) {
+  const p = String(addr).split('.').map(Number);
+  return p[0] === 100 && p[1] >= 64 && p[1] <= 127;
+}
+
+function isTailscaleV6(addr) {
+  return String(addr).toLowerCase().startsWith('fd7a:115c:a1e0:');
+}
+
+function isWildcardHost(host) {
+  return host === '0.0.0.0' || host === '::' || host === '';
+}
+
+function localUrlForBind(bindHost, port) {
+  if (isWildcardHost(bindHost) || bindHost === '127.0.0.1' || bindHost === '::1') {
+    return `http://127.0.0.1:${port}`;
+  }
+  const host = bindHost.includes(':') ? `[${bindHost}]` : bindHost;
+  return `http://${host}:${port}`;
+}
+
+function listListenUrls(bindHost, port) {
+  const local = [localUrlForBind(bindHost, port)];
+  if (!isWildcardHost(bindHost)) {
+    return { local, lan: [], tailscale: [] };
+  }
+  const lan = [];
+  const tailscale = [];
+  const ifaces = os.networkInterfaces();
+  for (const list of Object.values(ifaces)) {
+    for (const net of list || []) {
+      if (net.internal) continue;
+      const addr = net.address;
+      if (isIpv4(net.family)) {
+        if (addr.startsWith('169.254.')) continue;
+        const url = `http://${addr}:${port}`;
+        if (isTailscaleV4(addr)) tailscale.push(url);
+        else lan.push(url);
+      } else if (isTailscaleV6(addr)) {
+        tailscale.push(`http://[${addr}]:${port}`);
+      }
+    }
+  }
+  return { local, lan, tailscale };
+}
+
+function logListenUrls(bindHost, port) {
+  const { local, lan, tailscale } = listListenUrls(bindHost, port);
+  console.log('いいねアーカイブ閲覧:');
+  for (const url of local) console.log(`  このマシン: ${url}`);
+  for (const url of lan) console.log(`  LAN:        ${url}`);
+  for (const url of tailscale) console.log(`  Tailscale:  ${url}`);
+  if (!lan.length && !tailscale.length && isWildcardHost(bindHost)) {
+    console.log('  （LAN / Tailscale のアドレスは検出できませんでした。ファイアウォールも確認してください）');
+  }
+}
+
 function openBrowser(url) {
   try {
     if (process.platform === 'win32') {
@@ -187,7 +249,7 @@ function createViewerServer(options = {}) {
   const dbPath = options.dbPath || config.paths.dbPath;
   const downloadsDir = options.downloadsDir || config.paths.downloadsDir;
   const cacheDir = options.cacheDir || path.join(config.paths.dataDir, 'viewer-thumbs');
-  const host = options.host || process.env.VIEWER_HOST || '127.0.0.1';
+  const host = options.host || envString('VIEWER_HOST') || '0.0.0.0';
   const port = options.port != null ? options.port : envInt('VIEWER_PORT', 3847, { min: 1, max: 65535 });
   const handle = config.auth.xHandle || '';
 
@@ -399,7 +461,7 @@ function createViewerServer(options = {}) {
         server.listen(port, host, () => {
           const addr = server.address();
           const actualPort = typeof addr === 'object' && addr ? addr.port : port;
-          resolve(`http://${host}:${actualPort}`);
+          resolve(localUrlForBind(host, actualPort));
         });
       });
     },
@@ -411,7 +473,9 @@ async function main() {
   const noOpen = process.argv.includes('--no-open');
   const viewer = createViewerServer();
   const url = await viewer.listen();
-  console.log(`いいねアーカイブ閲覧: ${url}`);
+  const addr = viewer.server.address();
+  const actualPort = typeof addr === 'object' && addr ? addr.port : viewer.port;
+  logListenUrls(viewer.host, actualPort);
   console.log(`SQLite (readonly): ${viewer.dbPath}`);
   console.log(`downloads: ${viewer.downloadsDir}`);
   console.log('停止: Ctrl+C');
@@ -435,4 +499,6 @@ if (require.main === module) {
 module.exports = {
   createViewerServer,
   openReadonlyDb,
+  listListenUrls,
+  isTailscaleV4,
 };

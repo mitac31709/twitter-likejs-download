@@ -290,8 +290,8 @@
     "semantic_hash": ""
   },
   "src/viewer/server.js": {
-    "mtime": 1786594716.3323956,
-    "ast_hash": "03082aac42b11ec1e47fcc15f2dac532",
+    "mtime": 1786594940.8875983,
+    "ast_hash": "0a51c4304c059d609bfe8908efb01f6c",
     "semantic_hash": ""
   },
   "src/viewer/sql-guard.js": {
@@ -300,8 +300,8 @@
     "semantic_hash": ""
   },
   "test/viewer.test.js": {
-    "mtime": 1786594809.8258486,
-    "ast_hash": "b1b8a053f7e451ec823e8fb3e206380f",
+    "mtime": 1786594953.7757814,
+    "ast_hash": "81cd139b911538b976dfa96d80f7b658",
     "semantic_hash": ""
   },
   "src/viewer/public/index.html": {

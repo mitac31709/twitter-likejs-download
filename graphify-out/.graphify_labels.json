@@ -7,6 +7,7 @@
   "5": "Redownload Images with Originals",
   "6": "migrate-from-json.js",
   "7": "server.js",
+  "8": "paths.js",
   "9": "dependencies",
   "10": "add-exif-to-images.js",
   "11": "capture-likes-api-spec-playwright.js",
@@ -19,9 +20,8 @@
   "19": "User Likes Analysis",
   "20": "better-sqlite3",
   "21": "app.js",
-  "22": "error-manager.js",
+  "22": "media-check-and-download.js",
   "23": "Ollama Graphification",
-  "24": "media-check-and-download.js",
   "25": "Check Script Execution",
   "26": "Media Download Script Execution",
   "27": "Script Check",
@@ -29,7 +29,6 @@
   "29": "twitter-likejs-download",
   "30": "redownload-status-only.js",
   "31": "db.js",
-  "32": "error-utils.js",
   "33": "package.json",
   "34": "rettiwt-api"
 }
