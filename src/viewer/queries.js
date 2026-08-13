@@ -80,7 +80,7 @@ function createViewerQueries(db) {
            ${authorSelectExtra}
     FROM tweets t
     ${authorFromExtra}
-    WHERE t.author_username IS NOT NULL AND t.author_username != ''
+    WHERE t.author_username IS NOT NULL AND trim(t.author_username) != ''
     GROUP BY t.author_username
     ORDER BY c DESC, username ASC
     LIMIT ? OFFSET ?
@@ -92,7 +92,7 @@ function createViewerQueries(db) {
            ${authorSelectExtra}
     FROM tweets t
     ${authorFromExtra}
-    WHERE t.author_username IS NOT NULL AND t.author_username != ''
+    WHERE t.author_username IS NOT NULL AND trim(t.author_username) != ''
       AND (t.author_username LIKE ? ESCAPE '\\' OR t.author_name LIKE ? ESCAPE '\\')
     GROUP BY t.author_username
     ORDER BY c DESC, username ASC
@@ -183,7 +183,7 @@ function createViewerQueries(db) {
           .prepare(
             `SELECT COUNT(*) AS c FROM (
                SELECT 1 FROM tweets
-               WHERE author_username IS NOT NULL AND author_username != ''
+               WHERE author_username IS NOT NULL AND trim(author_username) != ''
                GROUP BY author_username
              )`
           )
@@ -195,7 +195,7 @@ function createViewerQueries(db) {
         .prepare(
           `SELECT COUNT(*) AS c FROM (
              SELECT 1 FROM tweets
-             WHERE author_username IS NOT NULL AND author_username != ''
+             WHERE author_username IS NOT NULL AND trim(author_username) != ''
                AND (author_username LIKE ? ESCAPE '\\' OR author_name LIKE ? ESCAPE '\\')
              GROUP BY author_username
            )`
@@ -210,7 +210,7 @@ function createViewerQueries(db) {
       };
     }
 
-    const where = [`t.author_username IS NOT NULL`, `t.author_username != ''`];
+    const where = [`t.author_username IS NOT NULL`, `trim(t.author_username) != ''`];
     const params = [];
     if (followFilter === '1' || followFilter === 'following') {
       where.push('af.account_id IS NOT NULL');
@@ -392,6 +392,12 @@ function createViewerQueries(db) {
       params.push(String(filters.author));
     }
 
+    // Hide incomplete / empty shells unless browsing pending/failed/error explicitly.
+    if (!status || status === 'successful' || status === 'no_media') {
+      where.push('t.tweet_id IS NOT NULL');
+      where.push(`(IFNULL(trim(t.author_username), '') != '' OR IFNULL(trim(t.text), '') != '')`);
+    }
+
     if (filters.hasMedia === '1' || filters.hasMedia === 1 || filters.hasMedia === true) {
       where.push('t.has_media = 1');
     } else if (filters.hasMedia === '0' || filters.hasMedia === 0) {
@@ -451,7 +457,7 @@ function createViewerQueries(db) {
       case 'oldest':
         return byId('ASC');
       case 'author':
-        return `t.author_username COLLATE NOCASE ASC, ${byId('DESC')}`;
+        return `(IFNULL(trim(t.author_username), '') = '') ASC, t.author_username COLLATE NOCASE ASC, ${byId('DESC')}`;
       case 'fetched':
         return `t.fetched_at DESC, ${byId('DESC')}`;
       default:

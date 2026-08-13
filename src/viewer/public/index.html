@@ -9,6 +9,17 @@
     <title>いいねアーカイブ</title>
     <link rel="icon" href="/favicon.ico" />
     <link rel="stylesheet" href="/styles.css" />
+    <script>
+      (function () {
+        var t = localStorage.getItem('viewer.theme') || 'system';
+        var dark =
+          t === 'dark' ||
+          (t !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.content = dark ? '#000000' : '#1DA1F2';
+      })();
+    </script>
   </head>
   <body data-image-fit="cover">
     <div class="app">
@@ -65,7 +76,7 @@
             <div class="count" id="result-count"></div>
           </div>
           <div class="filters" id="filters-feed">
-            <select id="status" aria-label="ステータス">
+            <select id="status" class="feed-only" aria-label="ステータス">
               <option value="">すべての状態</option>
               <option value="successful">successful</option>
               <option value="failed">failed</option>
@@ -73,13 +84,13 @@
               <option value="pending">未処理</option>
               <option value="error">エラーあり</option>
             </select>
-            <select id="media-type" aria-label="メディア種別">
+            <select id="media-type" class="feed-only" aria-label="メディア種別">
               <option value="">メディア種別</option>
               <option value="photo">photo</option>
               <option value="video">video</option>
               <option value="animated_gif">gif</option>
             </select>
-            <select id="has-media" aria-label="メディア有無">
+            <select id="has-media" class="feed-only" aria-label="メディア有無">
               <option value="">メディア</option>
               <option value="1">あり</option>
               <option value="0">なし</option>
@@ -90,18 +101,23 @@
               <option value="0">未フォロー</option>
               <option value="unknown">ID不明</option>
             </select>
-            <select id="sort" aria-label="並び順">
+            <select id="sort" class="feed-only" aria-label="並び順">
               <option value="liked">いいね順</option>
               <option value="newest">新しい投稿</option>
               <option value="oldest">古い投稿</option>
               <option value="author">投稿者</option>
               <option value="fetched">取得日</option>
             </select>
-            <select id="image-fit" aria-label="画像の表示">
+            <select id="image-fit" class="feed-only" aria-label="画像の表示">
               <option value="cover">切り抜き</option>
               <option value="contain">全体</option>
             </select>
-            <label class="size-ctrl is-hidden" id="gallery-size-wrap">
+            <select id="theme" aria-label="テーマ">
+              <option value="system">テーマ: 自動</option>
+              <option value="light">ライト</option>
+              <option value="dark">ダーク</option>
+            </select>
+            <label class="size-ctrl feed-only is-hidden" id="gallery-size-wrap">
               サイズ
               <input id="gallery-size" type="range" min="0" max="4" step="1" value="2" aria-label="ギャラリー画像サイズ" />
               <span id="gallery-size-label">中</span>

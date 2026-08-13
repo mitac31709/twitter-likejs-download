@@ -98,7 +98,8 @@ describe('viewer queries', () => {
     assert.equal(queries.listTweets({ status: 'failed' }).items[0].tweet_id, '300');
     assert.equal(queries.listTweets({ author: 'alice' }).total, 1);
     assert.equal(queries.listTweets({ q: 'cat' }).items[0].tweet_id, '100');
-    assert.equal(queries.listTweets({ q: '300' }).items[0].tweet_id, '300');
+    assert.equal(queries.listTweets({ q: '300' }).total, 0);
+    assert.equal(queries.listTweets({ status: 'failed', q: '300' }).items[0].tweet_id, '300');
     assert.equal(queries.listTweets({ hasMedia: '1' }).total, 1);
     assert.equal(queries.listTweets({ mediaType: 'photo' }).items[0].tweet_id, '100');
   });

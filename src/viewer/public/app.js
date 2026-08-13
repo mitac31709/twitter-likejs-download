@@ -22,6 +22,22 @@ function readImageFit() {
   return localStorage.getItem('viewer.imageFit') === 'contain' ? 'contain' : 'cover';
 }
 
+function readTheme() {
+  const t = localStorage.getItem('viewer.theme');
+  return t === 'light' || t === 'dark' || t === 'system' ? t : 'system';
+}
+
+function readThemePreset(value) {
+  return value === 'light' || value === 'dark' || value === 'system' ? value : 'system';
+}
+
+function resolveTheme(pref) {
+  if (pref === 'light' || pref === 'dark') return pref;
+  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light';
+}
+
 const state = {
   view: 'feed',
   q: '',
@@ -37,6 +53,7 @@ const state = {
   authorTab: 'tweets',
   gallerySize: readGallerySize(),
   imageFit: readImageFit(),
+  theme: readTheme(),
   offset: 0,
   rendered: 0,
   total: 0,
@@ -59,7 +76,6 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('canvas');
 const inspector = $('inspector');
 const lightbox = $('lightbox');
-let loadObserver = null;
 
 function debounce(fn, ms) {
   let t;
@@ -145,8 +161,9 @@ function followBadge(isFollowing) {
 
 function statusBadge(status, errorType) {
   if (errorType && !status) return `<span class="badge error">${esc(errorType)}</span>`;
-  const st = status || 'pending';
-  return `<span class="badge ${esc(st)}">${esc(st)}</span>`;
+  if (!status) return '';
+  if (status === 'pending') return `<span class="badge pending">未処理</span>`;
+  return `<span class="badge ${esc(status)}">${esc(status)}</span>`;
 }
 
 function queryString(extra = {}) {
@@ -174,10 +191,6 @@ function resetList({ keepProfile = false } = {}) {
   state.items = [];
   state.done = false;
   state.total = 0;
-  if (loadObserver) {
-    loadObserver.disconnect();
-    loadObserver = null;
-  }
   if (keepProfile) {
     canvas.querySelector('.feed')?.remove();
     canvas.querySelector('.gallery')?.remove();
@@ -190,7 +203,7 @@ async function loadMeta() {
   const [meta, stats, authors] = await Promise.all([
     api('/api/meta'),
     api('/api/stats'),
-    api('/api/authors?limit=80'),
+    api(`/api/authors?${queryString({ limit: 80, offset: 0 })}`),
   ]);
   state.stats = stats;
   state.authors = authors.items || [];
@@ -236,13 +249,15 @@ function renderStats() {
 function renderAuthors() {
   const current = state.profileUsername || state.author;
   const html = state.authors
+    .filter((a) => a && a.username)
     .map((a) => {
       const active = current === a.username ? ' is-active' : '';
+      const count = Number(a.c);
       return `<button type="button" class="author-item${active}" data-author="${esc(a.username)}">
         <span>@${esc(a.username)}<br><small>${esc(a.name || '')}${
           a.is_following === 1 ? ' · フォロー中' : a.is_following === 0 ? ' · 未フォロー' : ''
         }</small></span>
-        <span class="n">${a.c}</span>
+        <span class="n">${Number.isFinite(count) ? count.toLocaleString() : '0'}</span>
       </button>`;
     })
     .join('');
@@ -276,8 +291,7 @@ async function loadMore() {
     state.done = true;
   } finally {
     state.loading = false;
-    setLoadMoreStatus(state.done ? (state.items.length ? 'すべて読み込みました' : '') : '');
-    requestAnimationFrame(maybeFill);
+    setLoadMoreStatus(state.done ? (state.items.length ? 'すべて読み込みました' : '') : '下にスクロールで続きを表示');
   }
 }
 
@@ -307,7 +321,19 @@ function avatarHtml(name, username) {
 
 function feedCardHtml(t) {
   const sel = t.tweet_id === state.selectedId ? ' is-selected' : '';
-  const name = t.author_name || t.author_username || '(未取得)';
+  const missing = !t.author_username && !t.text && !t.has_media;
+  if (missing) {
+    return `<article class="card card-missing${sel}" data-id="${esc(t.tweet_id)}">
+        <div class="avatar" aria-hidden="true">?</div>
+        <div class="card-main">
+          <div class="card-head">
+            <div class="who muted">取得できていません</div>
+            <div class="meta">${statusBadge(t.status, t.error_type)}<span class="mono">${esc(t.tweet_id)}</span></div>
+          </div>
+        </div>
+      </article>`;
+  }
+  const name = t.author_name || t.author_username || '不明';
   const user = t.author_username ? `@${t.author_username}` : '';
   const who = t.author_username
     ? `<button type="button" class="who-link" data-open-author="${esc(t.author_username)}"><span class="who-name">${esc(
@@ -367,10 +393,18 @@ function errorRowHtml(e) {
 }
 
 function authorCardHtml(a) {
+  if (!a || !a.username) return '';
+  const name = a.name || a.username;
+  const count = Number(a.c);
+  const withMedia = Number(a.with_media);
   return `<button type="button" class="author-card" data-open-author="${esc(a.username)}">
-    <div class="who">${esc(a.name || a.username)} ${followBadge(a.is_following)}</div>
+    <div class="who">${esc(name)} ${followBadge(a.is_following)}</div>
     <div class="handle">@${esc(a.username)}</div>
-    <div class="n">${Number(a.c).toLocaleString()} 件${a.with_media ? ` · メディア ${Number(a.with_media).toLocaleString()}` : ''}</div>
+    <div class="n">${Number.isFinite(count) ? count.toLocaleString() : '0'} 件${
+      Number.isFinite(withMedia) && withMedia
+        ? ` · メディア ${withMedia.toLocaleString()}`
+        : ''
+    }</div>
   </button>`;
 }
 
@@ -445,30 +479,14 @@ function setLoadMoreStatus(text) {
   if (el) el.textContent = text || '';
 }
 
-function observeLoadMore() {
-  if (loadObserver) loadObserver.disconnect();
-  const el = canvas.querySelector('#load-more');
-  if (!el || state.view === 'db') return;
-  loadObserver = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((en) => en.isIntersecting)) loadMore();
-    },
-    { root: canvas, rootMargin: '800px 0px' }
-  );
-  loadObserver.observe(el);
-}
-
 function ensureListShell() {
   if (state.view === 'feed' && !canvas.querySelector('.feed')) {
     canvas.innerHTML = '<div class="feed"></div><div class="load-more" id="load-more"></div>';
-    observeLoadMore();
   } else if (state.view === 'gallery' && !canvas.querySelector('.gallery')) {
     canvas.innerHTML = '<div class="gallery"></div><div class="load-more" id="load-more"></div>';
     applyGallerySize();
-    observeLoadMore();
   } else if (state.view === 'authors' && !canvas.querySelector('.author-grid')) {
     canvas.innerHTML = '<div class="author-grid"></div><div class="load-more" id="load-more"></div>';
-    observeLoadMore();
   } else if (state.view === 'author') {
     if (!canvas.querySelector('.profile')) {
       canvas.innerHTML = `${profileHtml(state.profile)}<div class="load-more" id="load-more"></div>`;
@@ -485,12 +503,10 @@ function ensureListShell() {
       canvas.querySelector('.gallery')?.remove();
       if (!canvas.querySelector('.feed')) more.insertAdjacentHTML('beforebegin', '<div class="feed"></div>');
     }
-    observeLoadMore();
   } else if (state.view === 'errors' && !canvas.querySelector('table.data tbody')) {
     canvas.innerHTML = `<div class="table-wrap"><table class="data">
       <thead><tr><th>ID</th><th>種類</th><th>再試行</th><th>状態</th><th>投稿者</th><th>更新</th><th>詳細</th></tr></thead>
       <tbody></tbody></table></div><div class="load-more" id="load-more"></div>`;
-    observeLoadMore();
   }
 }
 
@@ -558,16 +574,14 @@ function applyImageFit() {
   if (sel && sel.value !== state.imageFit) sel.value = state.imageFit;
 }
 
-function maybeFill() {
-  if (state.view === 'db' || state.loading || state.done) return;
-  const el = canvas.querySelector('#load-more');
-  if (!el) {
-    if (canvas.scrollHeight <= canvas.clientHeight + 160) loadMore();
-    return;
-  }
-  const root = canvas.getBoundingClientRect();
-  const box = el.getBoundingClientRect();
-  if (box.top <= root.bottom + 800) loadMore();
+function applyTheme() {
+  const resolved = resolveTheme(state.theme);
+  document.documentElement.dataset.theme = resolved;
+  document.body.dataset.theme = resolved;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = resolved === 'dark' ? '#000000' : '#1DA1F2';
+  const sel = $('theme');
+  if (sel && sel.value !== state.theme) sel.value = state.theme;
 }
 
 function renderDb() {
@@ -676,8 +690,10 @@ function setInspectorOpen(open) {
 }
 
 function updateFilterVisibility() {
-  const hideFeedFilters = state.view === 'errors' || state.view === 'db' || state.view === 'authors';
-  $('filters-feed').classList.toggle('is-hidden', hideFeedFilters);
+  const isFeedish = state.view === 'feed' || state.view === 'gallery' || state.view === 'author';
+  const isAuthors = state.view === 'authors';
+  $('filters-feed').classList.toggle('is-hidden', !(isFeedish || isAuthors));
+  $('filters-feed').classList.toggle('is-authors-mode', isAuthors);
   $('filters-errors').classList.toggle('is-hidden', state.view !== 'errors');
   $('gallery-size-wrap').classList.toggle(
     'is-hidden',
@@ -732,7 +748,6 @@ async function openAuthor(username, { pushHash = true } = {}) {
   try {
     state.profile = await api(`/api/authors/${encodeURIComponent(uname)}`);
     canvas.innerHTML = `${profileHtml(state.profile)}<div class="feed"></div><div class="load-more" id="load-more"></div>`;
-    observeLoadMore();
     if (pushHash) {
       const next = `#author/${encodeURIComponent(uname)}`;
       if (location.hash !== next) history.pushState({ view: 'author', username: uname }, '', next);
@@ -1158,6 +1173,12 @@ function bind() {
   $('following').addEventListener('change', (e) => {
     state.following = e.target.value;
     reload();
+    api(`/api/authors?${queryString({ limit: 80, offset: 0 })}`)
+      .then((data) => {
+        state.authors = data.items || [];
+        renderAuthors();
+      })
+      .catch(() => {});
   });
   $('sort').addEventListener('change', (e) => {
     state.sort = e.target.value;
@@ -1166,6 +1187,7 @@ function bind() {
   $('gallery-size').value = String(state.gallerySize);
   applyGallerySize();
   applyImageFit();
+  applyTheme();
   $('gallery-size').addEventListener('input', (e) => {
     state.gallerySize = Number(e.target.value);
     localStorage.setItem('viewer.gallerySize', String(state.gallerySize));
@@ -1177,6 +1199,17 @@ function bind() {
     localStorage.setItem('viewer.imageFit', state.imageFit);
     applyImageFit();
   });
+  $('theme').value = state.theme;
+  $('theme').addEventListener('change', (e) => {
+    state.theme = readThemePreset(e.target.value);
+    localStorage.setItem('viewer.theme', state.theme);
+    applyTheme();
+  });
+  if (typeof matchMedia === 'function') {
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (state.theme === 'system') applyTheme();
+    });
+  }
   $('error-type').addEventListener('change', (e) => {
     state.errorType = e.target.value;
     reload();
@@ -1184,7 +1217,12 @@ function bind() {
   $('author-q').addEventListener(
     'input',
     debounce(async (e) => {
-      const data = await api(`/api/authors?q=${encodeURIComponent(e.target.value)}&limit=80`);
+      const qs = new URLSearchParams({
+        q: e.target.value,
+        limit: '80',
+      });
+      if (state.following) qs.set('following', state.following);
+      const data = await api(`/api/authors?${qs}`);
       state.authors = data.items || [];
       renderAuthors();
     }, 220)
@@ -1206,7 +1244,7 @@ function bind() {
   bindLightboxSwipe();
 
   canvas.addEventListener('scroll', () => {
-    if (canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 480) loadMore();
+    if (canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 80) loadMore();
   });
 
   document.addEventListener('keydown', (e) => {

@@ -124,4 +124,18 @@ describe('archive follow filter', () => {
     assert.equal(detail.is_following, true);
     assert.equal(detail.author_id, '111');
   });
+
+  it('filters authors by following / not following / unknown', () => {
+    const following = queries.listAuthors({ following: '1' });
+    assert.ok(following.items.every((a) => a.is_following === 1));
+    assert.ok(following.items.some((a) => a.username === 'alice'));
+
+    const notFollowing = queries.listAuthors({ following: '0' });
+    assert.ok(notFollowing.items.every((a) => a.is_following === 0));
+    assert.ok(notFollowing.items.some((a) => a.username === 'bob'));
+
+    const unknown = queries.listAuthors({ following: 'unknown' });
+    assert.ok(unknown.items.every((a) => a.author_id == null));
+    assert.ok(unknown.items.some((a) => a.username === 'carol'));
+  });
 });

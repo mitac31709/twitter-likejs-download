@@ -331,7 +331,11 @@ function createViewerServer(options = {}) {
     }
 
     if (req.method === 'GET' && p === '/api/authors') {
-      sendJson(res, 200, queries.listAuthors({ q: q.q, limit: q.limit, offset: q.offset }));
+      sendJson(
+        res,
+        200,
+        queries.listAuthors({ q: q.q, limit: q.limit, offset: q.offset, following: q.following })
+      );
       return;
     }
 
