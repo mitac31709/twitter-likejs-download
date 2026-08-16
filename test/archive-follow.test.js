@@ -22,6 +22,24 @@ describe('author-id', () => {
     assert.equal(extractAuthorId({ id: '99' }), '99');
     assert.equal(extractAuthorId({}), null);
   });
+
+  it('extracts profile image url from author objects', () => {
+    const { extractProfileImageUrl } = require('../src/lib/author-id');
+    assert.equal(
+      extractProfileImageUrl({
+        profileImageUrl: 'https://pbs.twimg.com/profile_images/1/a_normal.jpg',
+      }),
+      'https://pbs.twimg.com/profile_images/1/a_normal.jpg'
+    );
+    assert.equal(
+      extractProfileImageUrl({
+        profile_image_url: 'https://pbs.twimg.com/profile_images/2/b_normal.png',
+      }),
+      'https://pbs.twimg.com/profile_images/2/b_normal.png'
+    );
+    assert.equal(extractProfileImageUrl({ profileImageUrl: 'javascript:alert(1)' }), null);
+    assert.equal(extractProfileImageUrl({}), null);
+  });
 });
 
 describe('archive follow filter', () => {

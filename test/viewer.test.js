@@ -60,7 +60,11 @@ describe('viewer queries', () => {
       id: '100',
       createdAt: '2024-06-01T12:00:00.000Z',
       description: 'hello cat photo',
-      author: { username: 'alice', name: 'Alice' },
+      author: {
+        username: 'alice',
+        name: 'Alice',
+        profileImageUrl: 'https://pbs.twimg.com/profile_images/111/alice_normal.jpg',
+      },
       media: [{ type: 'photo', image: 'https://pbs.twimg.com/media/AAA.jpg' }],
     });
     state.tweets.saveTweetRecord({
@@ -108,6 +112,10 @@ describe('viewer queries', () => {
     const author = queries.getAuthor('alice');
     assert.equal(author.username, 'alice');
     assert.equal(author.name, 'Alice');
+    assert.equal(
+      author.profile_image_url,
+      'https://pbs.twimg.com/profile_images/111/alice_normal.jpg'
+    );
     assert.ok(author.tweets >= 1);
     assert.equal(author.with_media, 1);
     assert.equal(author.newest.tweet_id, '100');
@@ -115,7 +123,9 @@ describe('viewer queries', () => {
     assert.equal(queries.getAuthor('nobody'), null);
     const listed = queries.listAuthors({ limit: 10 });
     assert.ok(listed.total >= 2);
-    assert.ok(listed.items.some((a) => a.username === 'alice'));
+    const alice = listed.items.find((a) => a.username === 'alice');
+    assert.ok(alice);
+    assert.equal(alice.profile_image_url, 'https://pbs.twimg.com/profile_images/111/alice_normal.jpg');
   });
 
   it('sorts newest/oldest by tweet id even when created_at is Twitter text', () => {
@@ -189,8 +199,11 @@ describe('viewer queries', () => {
     const tweet = queries.getTweet('100');
     assert.equal(tweet.author_username, 'alice');
     assert.equal(tweet.record.id, '100');
+    assert.equal(tweet.profile_image_url, 'https://pbs.twimg.com/profile_images/111/alice_normal.jpg');
     assert.equal(tweet.media_items.length, 1);
     assert.equal(tweet.media_items[0].guessed_filename, 'AAA.jpg');
+    const listed = queries.listTweets({ author: 'alice' });
+    assert.equal(listed.items[0].profile_image_url, 'https://pbs.twimg.com/profile_images/111/alice_normal.jpg');
   });
 
   it('lists media and errors', () => {

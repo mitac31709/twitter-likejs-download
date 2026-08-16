@@ -25,7 +25,17 @@ function extractAuthorIdFromDetailsJson(detailsJson) {
   }
 }
 
+function extractProfileImageUrl(author) {
+  if (!author || typeof author !== 'object') return null;
+  for (const key of ['profileImageUrl', 'profile_image_url', 'profileImageURL', 'avatar']) {
+    const value = author[key];
+    if (typeof value === 'string' && /^https?:\/\//i.test(value.trim())) return value.trim();
+  }
+  return null;
+}
+
 module.exports = {
   extractAuthorId,
   extractAuthorIdFromDetailsJson,
+  extractProfileImageUrl,
 };

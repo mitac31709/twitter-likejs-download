@@ -2,7 +2,7 @@
 
 const { assertReadOnlySql } = require('./sql-guard');
 const { filenameFromUrl } = require('./files');
-const { extractAuthorId } = require('../lib/author-id');
+const { extractAuthorId, extractProfileImageUrl } = require('../lib/author-id');
 
 const LIST_LIMIT_MAX = 100;
 const SQL_ROW_MAX = 500;
@@ -34,6 +34,11 @@ function createViewerQueries(db) {
   const hasMutes = tableExists(db, 'archive_mutes');
   const hasArchiveMeta = tableExists(db, 'archive_meta');
   const followReady = hasAuthorId && hasFollowing;
+  const profileImageExpr = `COALESCE(
+    json_extract(t.details_json, '$.author.profileImageUrl'),
+    json_extract(t.details_json, '$.author.profile_image_url'),
+    json_extract(t.details_json, '$.author.profileImageURL')
+  )`;
 
   const stmtStats = db.prepare(`
     SELECT
@@ -76,7 +81,8 @@ function createViewerQueries(db) {
 
   const stmtAuthors = db.prepare(`
     SELECT t.author_username AS username, MAX(t.author_name) AS name, COUNT(*) AS c,
-           SUM(CASE WHEN t.has_media = 1 THEN 1 ELSE 0 END) AS with_media
+           SUM(CASE WHEN t.has_media = 1 THEN 1 ELSE 0 END) AS with_media,
+           MAX(${profileImageExpr}) AS profile_image_url
            ${authorSelectExtra}
     FROM tweets t
     ${authorFromExtra}
@@ -88,7 +94,8 @@ function createViewerQueries(db) {
 
   const stmtAuthorSearch = db.prepare(`
     SELECT t.author_username AS username, MAX(t.author_name) AS name, COUNT(*) AS c,
-           SUM(CASE WHEN t.has_media = 1 THEN 1 ELSE 0 END) AS with_media
+           SUM(CASE WHEN t.has_media = 1 THEN 1 ELSE 0 END) AS with_media,
+           MAX(${profileImageExpr}) AS profile_image_url
            ${authorSelectExtra}
     FROM tweets t
     ${authorFromExtra}
@@ -242,6 +249,7 @@ function createViewerQueries(db) {
       .prepare(
         `SELECT t.author_username AS username, MAX(t.author_name) AS name, COUNT(*) AS c,
                 SUM(CASE WHEN t.has_media = 1 THEN 1 ELSE 0 END) AS with_media,
+                MAX(${profileImageExpr}) AS profile_image_url,
                 MAX(t.author_id) AS author_id,
                 MAX(CASE WHEN af.account_id IS NOT NULL THEN 1 ELSE 0 END) AS is_following
          ${fromSql}
@@ -304,6 +312,28 @@ function createViewerQueries(db) {
       profile = parseAuthorFromJson(withBio?.details_json) || profile;
     }
 
+    let profileImageUrl = extractProfileImageUrl(profile);
+    if (!profileImageUrl) {
+      const withAvatar = db
+        .prepare(
+          `SELECT details_json FROM tweets
+           WHERE author_username = ?
+             AND (
+               json_extract(details_json, '$.author.profileImageUrl') IS NOT NULL
+               OR json_extract(details_json, '$.author.profile_image_url') IS NOT NULL
+             )
+           ORDER BY CAST(tweet_id AS INTEGER) DESC LIMIT 1`
+        )
+        .get(uname);
+      const avatarProfile = parseAuthorFromJson(withAvatar?.details_json);
+      profileImageUrl = extractProfileImageUrl(avatarProfile);
+      if (avatarProfile) {
+        profile = profile
+          ? { ...profile, profileImageUrl: profileImageUrl || profile.profileImageUrl }
+          : avatarProfile;
+      }
+    }
+
     const status = { successful: 0, failed: 0, no_media: 0, pending: 0 };
     const statusRows = db
       .prepare(
@@ -355,6 +385,7 @@ function createViewerQueries(db) {
       name: summary.name || profile?.name || summary.username,
       bio: profile?.bio || null,
       profile,
+      profile_image_url: profileImageUrl,
       author_id: authorId,
       ...relations,
       tweets: summary.tweets,
@@ -514,6 +545,7 @@ function createViewerQueries(db) {
            t.author_name,
            ${authorIdCol},
            ${followingCol},
+           ${profileImageExpr} AS profile_image_url,
            t.text,
            t.created_at,
            t.fetched_at,
@@ -638,6 +670,7 @@ function createViewerQueries(db) {
       author_id: hasAuthorId
         ? row.author_id || extractAuthorId(record && record.author)
         : extractAuthorId(record && record.author),
+      profile_image_url: extractProfileImageUrl(record && record.author),
       text: row.text,
       created_at: row.created_at,
       fetched_at: row.fetched_at,

@@ -285,7 +285,8 @@ function renderAuthors() {
       const active = current === a.username ? ' is-active' : '';
       const count = Number(a.c);
       return `<button type="button" class="author-item${active}" data-author="${esc(a.username)}">
-        <span>@${esc(a.username)}<br><small>${esc(a.name || '')}${
+        ${avatarHtml(a.name, a.username, a.profile_image_url, { className: 'avatar avatar-sm', openAuthor: false })}
+        <span class="author-item-text">@${esc(a.username)}<br><small>${esc(a.name || '')}${
           a.is_following === 1 ? ' · フォロー中' : a.is_following === 0 ? ' · 未フォロー' : ''
         }</small></span>
         <span class="n">${Number.isFinite(count) ? count.toLocaleString() : '0'}</span>
@@ -372,9 +373,33 @@ function mediaGrid(files, tweetId, author) {
   return `<div class="media-grid n${n}">${cells.join('')}</div>`;
 }
 
-function avatarHtml(name, username) {
+function isSafeImageUrl(url) {
+  return /^https?:\/\/(pbs\.twimg\.com|abs\.twimg\.com)\//i.test(String(url || ''));
+}
+
+function sizedProfileImage(url, variant) {
+  const src = String(url || '').trim();
+  if (!isSafeImageUrl(src)) return '';
+  if (variant === 'orig') {
+    return src.replace(/_(normal|bigger|mini|reasonably_small|\d+x\d+)(\.[a-z0-9]+)$/i, '$2');
+  }
+  if (!variant) return src;
+  return src.replace(/_(normal|bigger|mini|reasonably_small|\d+x\d+)(\.[a-z0-9]+)$/i, `_${variant}$2`);
+}
+
+function avatarHtml(name, username, imageUrl, { size = 'normal', className = 'avatar', openAuthor = true } = {}) {
   const initial = String(name || username || '?').slice(0, 1).toUpperCase();
-  return `<div class="avatar" aria-hidden="true">${esc(initial)}</div>`;
+  const src = sizedProfileImage(imageUrl, size);
+  const img = src
+    ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+    : '';
+  const inner = `${img}<span class="avatar-fallback">${esc(initial)}</span>`;
+  if (openAuthor && username) {
+    return `<button type="button" class="${esc(className)}" data-open-author="${esc(
+      username
+    )}" aria-label="@${esc(username)}">${inner}</button>`;
+  }
+  return `<div class="${esc(className)}" aria-hidden="true">${inner}</div>`;
 }
 
 function fmtCount(n) {
@@ -416,7 +441,7 @@ function feedCardHtml(t) {
     : `<div class="who">${esc(name)}<span>${esc(user)}</span></div>`;
   const stats = engagementMeta(t);
   return `<article class="card${sel}" data-id="${esc(t.tweet_id)}">
-        ${avatarHtml(t.author_name, t.author_username)}
+        ${avatarHtml(t.author_name, t.author_username, t.profile_image_url)}
         <div class="card-main">
           <div class="card-head">
             ${who}
@@ -473,19 +498,21 @@ function authorCardHtml(a) {
   const count = Number(a.c);
   const withMedia = Number(a.with_media);
   return `<button type="button" class="author-card" data-open-author="${esc(a.username)}">
-    <div class="who">${esc(name)} ${followBadge(a.is_following)}</div>
-    <div class="handle">@${esc(a.username)}</div>
-    <div class="n">${Number.isFinite(count) ? count.toLocaleString() : '0'} 件${
-      Number.isFinite(withMedia) && withMedia
-        ? ` · メディア ${withMedia.toLocaleString()}`
-        : ''
-    }</div>
+    ${avatarHtml(name, a.username, a.profile_image_url, { className: 'avatar', openAuthor: false })}
+    <div class="author-card-body">
+      <div class="who">${esc(name)} ${followBadge(a.is_following)}</div>
+      <div class="handle">@${esc(a.username)}</div>
+      <div class="n">${Number.isFinite(count) ? count.toLocaleString() : '0'} 件${
+        Number.isFinite(withMedia) && withMedia
+          ? ` · メディア ${withMedia.toLocaleString()}`
+          : ''
+      }</div>
+    </div>
   </button>`;
 }
 
 function profileHtml(p) {
   if (!p) return '';
-  const initial = String(p.name || p.username || '?').slice(0, 1).toUpperCase();
   const hero = (p.recent_media || [])
     .map((m) => {
       const f = m.file || (m.files && m.files[0]);
@@ -503,7 +530,11 @@ function profileHtml(p) {
   return `<section class="profile">
     ${hero ? `<div class="profile-hero">${hero}</div>` : ''}
     <div class="profile-head">
-      <div class="profile-avatar" aria-hidden="true">${esc(initial)}</div>
+      ${avatarHtml(p.name, p.username, p.profile_image_url || (p.profile && p.profile.profileImageUrl), {
+        size: '400x400',
+        className: 'profile-avatar',
+        openAuthor: false,
+      })}
       <div>
         <h1>${esc(p.name || p.username)} ${followBadge(p.is_following)}</h1>
         <div class="muted">@${esc(p.username)}${p.author_id ? ` · id ${esc(p.author_id)}` : ''}</div>
@@ -996,7 +1027,12 @@ async function selectTweet(id) {
     const aStats = author && author.statistics ? author.statistics : null;
     $('ins-body').innerHTML = `
       <dl class="kv">
-        <dt>投稿者</dt><dd>${
+        <dt>投稿者</dt><dd class="ins-author">${avatarHtml(
+          tweet.author_name,
+          tweet.author_username,
+          tweet.profile_image_url || (author && (author.profileImageUrl || author.profile_image_url)),
+          { className: 'avatar avatar-sm' }
+        )}${
           tweet.author_username
             ? `<button type="button" class="who-link" data-open-author="${esc(tweet.author_username)}">${
                 tweet.author_name ? esc(tweet.author_name) + ' ' : ''

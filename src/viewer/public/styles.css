@@ -193,6 +193,7 @@ select {
 .author-item {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
   width: 100%;
   appearance: none;
@@ -207,6 +208,7 @@ select {
 .author-item:hover, .author-item.is-active { background: var(--accent-soft); }
 .author-item .n { color: var(--muted); font-variant-numeric: tabular-nums; }
 .author-item small { color: var(--faint); }
+.author-item-text { min-width: 0; flex: 1; }
 
 .stage {
   min-width: 0;
@@ -320,7 +322,28 @@ select { width: auto; min-width: 120px; }
   color: #fff;
   background: linear-gradient(135deg, #1da1f2, #794bc4);
   flex-shrink: 0;
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  appearance: none;
 }
+button.avatar { cursor: pointer; color: #fff; }
+.avatar-sm {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+.avatar img,
+.profile-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 1;
+}
+.avatar-fallback { line-height: 1; }
 .card-main { min-width: 0; }
 .card-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
 .who { font-weight: 700; }
@@ -485,8 +508,12 @@ body[data-image-fit="contain"] .profile-hero video {
   text-align: left;
   padding: 14px;
   cursor: pointer;
+  display: flex;
+  gap: 12px;
+  align-items: center;
 }
 .author-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.author-card-body { min-width: 0; }
 .author-card .who { font-weight: 650; }
 .author-card .handle { color: var(--muted); font-size: 13px; margin: 4px 0 8px; }
 .author-card .n { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 12px; }
@@ -535,6 +562,8 @@ body[data-image-fit="contain"] .profile-hero video {
   background: linear-gradient(135deg, #1da1f2, #794bc4);
   box-shadow: 0 0 0 3px var(--stage);
   flex-shrink: 0;
+  position: relative;
+  overflow: hidden;
 }
 .profile-head h1 { margin: 0; font-size: 20px; font-weight: 800; }
 .profile-bio { margin: 12px 16px 0; white-space: pre-wrap; color: var(--text); }
@@ -669,6 +698,11 @@ table.data tr.is-selected td { background: var(--accent-soft); }
 .kv { display: grid; grid-template-columns: 92px 1fr; gap: 6px 10px; margin-bottom: 14px; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
+.ins-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 pre.json {
   background: var(--lift);
   border: 1px solid var(--line);
