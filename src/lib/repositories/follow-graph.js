@@ -7,6 +7,13 @@ function createFollowGraphRepo(dbFactory = getDb) {
     return typeof dbFactory === 'function' ? dbFactory() : dbFactory;
   }
 
+  function hasColumn(table, column) {
+    return db()
+      .prepare(`PRAGMA table_info(${table})`)
+      .all()
+      .some((c) => c.name === column);
+  }
+
   function seedFromIds(ids) {
     const conn = db();
     const now = new Date().toISOString();
@@ -129,17 +136,53 @@ function createFollowGraphRepo(dbFactory = getDb) {
 
   function addFollowers(targetId, users) {
     const conn = db();
+    const hasImage = hasColumn('follow_graph_known_followers', 'follower_profile_image_url');
+    const hasTargetImage = hasColumn('follow_graph_targets', 'profile_image_url');
     const ins = conn.prepare(
-      `INSERT INTO follow_graph_known_followers (target_id, follower_id, follower_username, follower_name)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(target_id, follower_id) DO UPDATE SET
-         follower_username = COALESCE(excluded.follower_username, follow_graph_known_followers.follower_username),
-         follower_name = COALESCE(excluded.follower_name, follow_graph_known_followers.follower_name)`
+      hasImage
+        ? `INSERT INTO follow_graph_known_followers (
+             target_id, follower_id, follower_username, follower_name, follower_profile_image_url
+           )
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(target_id, follower_id) DO UPDATE SET
+             follower_username = COALESCE(excluded.follower_username, follow_graph_known_followers.follower_username),
+             follower_name = COALESCE(excluded.follower_name, follow_graph_known_followers.follower_name),
+             follower_profile_image_url = COALESCE(
+               excluded.follower_profile_image_url,
+               follow_graph_known_followers.follower_profile_image_url
+             )`
+        : `INSERT INTO follow_graph_known_followers (target_id, follower_id, follower_username, follower_name)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(target_id, follower_id) DO UPDATE SET
+             follower_username = COALESCE(excluded.follower_username, follow_graph_known_followers.follower_username),
+             follower_name = COALESCE(excluded.follower_name, follow_graph_known_followers.follower_name)`
+    );
+    const touchTarget = conn.prepare(
+      hasTargetImage
+        ? `UPDATE follow_graph_targets
+           SET username = COALESCE(?, username),
+               name = COALESCE(?, name),
+               profile_image_url = COALESCE(?, profile_image_url)
+           WHERE account_id = ?`
+        : `UPDATE follow_graph_targets
+           SET username = COALESCE(?, username),
+               name = COALESCE(?, name)
+           WHERE account_id = ?`
     );
     const tx = conn.transaction((list) => {
       for (const u of list) {
         if (!u || !u.accountId) continue;
-        ins.run(String(targetId), String(u.accountId), u.username || null, u.name || null);
+        const image = u.profileImageUrl || u.profile_image_url || null;
+        if (hasImage) {
+          ins.run(String(targetId), String(u.accountId), u.username || null, u.name || null, image);
+        } else {
+          ins.run(String(targetId), String(u.accountId), u.username || null, u.name || null);
+        }
+        if (hasTargetImage) {
+          touchTarget.run(u.username || null, u.name || null, image, String(u.accountId));
+        } else {
+          touchTarget.run(u.username || null, u.name || null, String(u.accountId));
+        }
       }
     });
     tx(users);
@@ -259,26 +302,75 @@ function createFollowGraphRepo(dbFactory = getDb) {
     }
 
     const labels = new Map();
+    const targetImageCol = hasColumn('follow_graph_targets', 'profile_image_url');
+    const followerImageCol = hasColumn('follow_graph_known_followers', 'follower_profile_image_url');
     for (const row of db()
-      .prepare(`SELECT account_id, username, name, known_count, status FROM follow_graph_targets`)
+      .prepare(
+        targetImageCol
+          ? `SELECT account_id, username, name, known_count, status, profile_image_url FROM follow_graph_targets`
+          : `SELECT account_id, username, name, known_count, status FROM follow_graph_targets`
+      )
       .all()) {
       labels.set(String(row.account_id), {
         username: row.username || null,
         name: row.name || null,
         known_count: row.known_count || 0,
         status: row.status,
+        profile_image_url: row.profile_image_url || null,
       });
     }
     for (const row of db()
       .prepare(
-        `SELECT follower_id, follower_username, follower_name FROM follow_graph_known_followers`
+        followerImageCol
+          ? `SELECT follower_id, follower_username, follower_name, follower_profile_image_url
+             FROM follow_graph_known_followers`
+          : `SELECT follower_id, follower_username, follower_name FROM follow_graph_known_followers`
       )
       .all()) {
       const id = String(row.follower_id);
-      const cur = labels.get(id) || { username: null, name: null, known_count: 0, status: null };
+      const cur = labels.get(id) || {
+        username: null,
+        name: null,
+        known_count: 0,
+        status: null,
+        profile_image_url: null,
+      };
       if (!cur.username && row.follower_username) cur.username = row.follower_username;
       if (!cur.name && row.follower_name) cur.name = row.follower_name;
+      if (!cur.profile_image_url && row.follower_profile_image_url) {
+        cur.profile_image_url = row.follower_profile_image_url;
+      }
       labels.set(id, cur);
+    }
+    if (hasColumn('tweets', 'author_id')) {
+      for (const row of db()
+        .prepare(
+          `SELECT t.author_id AS id,
+                  MAX(t.author_username) AS username,
+                  MAX(t.author_name) AS name,
+                  MAX(COALESCE(
+                    json_extract(t.details_json, '$.author.profileImageUrl'),
+                    json_extract(t.details_json, '$.author.profile_image_url'),
+                    json_extract(t.details_json, '$.author.profileImageURL')
+                  )) AS profile_image_url
+           FROM tweets t
+           WHERE t.author_id IS NOT NULL AND t.author_id != ''
+           GROUP BY t.author_id`
+        )
+        .all()) {
+        const id = String(row.id);
+        const cur = labels.get(id) || {
+          username: null,
+          name: null,
+          known_count: 0,
+          status: null,
+          profile_image_url: null,
+        };
+        if (!cur.username && row.username) cur.username = row.username;
+        if (!cur.name && row.name) cur.name = row.name;
+        if (!cur.profile_image_url && row.profile_image_url) cur.profile_image_url = row.profile_image_url;
+        labels.set(id, cur);
+      }
     }
 
     const degree = new Map();
@@ -343,6 +435,7 @@ function createFollowGraphRepo(dbFactory = getDb) {
         id,
         username: meta.username || null,
         name: meta.name || null,
+        profile_image_url: meta.profile_image_url || null,
         degree: degree.get(id) || 0,
         known_count: meta.known_count || 0,
         status: meta.status || null,

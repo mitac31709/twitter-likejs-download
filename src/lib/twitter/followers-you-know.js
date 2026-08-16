@@ -63,6 +63,26 @@ async function loadSpec() {
   }
 }
 
+function pickProfileImageUrl(inner) {
+  const legacy = inner.legacy && typeof inner.legacy === 'object' ? inner.legacy : {};
+  const avatar = inner.avatar && typeof inner.avatar === 'object' ? inner.avatar : {};
+  const core = inner.core && typeof inner.core === 'object' ? inner.core : {};
+  const candidates = [
+    avatar.image_url,
+    avatar.imageUrl,
+    legacy.profile_image_url_https,
+    legacy.profile_image_url,
+    core.profile_image_url_https,
+    inner.profile_image_url_https,
+  ];
+  for (const value of candidates) {
+    if (typeof value === 'string' && /^https:\/\/(pbs|abs)\.twimg\.com\//i.test(value.trim())) {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
 function pickUserFromResult(result) {
   if (!result || typeof result !== 'object') return null;
   const inner = result.user && typeof result.user === 'object' ? result.user : result;
@@ -75,6 +95,7 @@ function pickUserFromResult(result) {
     accountId: restId ? String(restId) : null,
     username: username ? String(username) : null,
     name: name ? String(name) : null,
+    profileImageUrl: pickProfileImageUrl(inner),
   };
 }
 

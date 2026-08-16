@@ -1,6 +1,6 @@
 'use strict';
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 const DDL = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -172,6 +172,15 @@ function migrateToV4(db) {
   `);
 }
 
+function migrateToV5(db) {
+  if (!tableHasColumn(db, 'follow_graph_targets', 'profile_image_url')) {
+    db.exec('ALTER TABLE follow_graph_targets ADD COLUMN profile_image_url TEXT');
+  }
+  if (!tableHasColumn(db, 'follow_graph_known_followers', 'follower_profile_image_url')) {
+    db.exec('ALTER TABLE follow_graph_known_followers ADD COLUMN follower_profile_image_url TEXT');
+  }
+}
+
 function runMigrations(db) {
   db.exec(DDL);
   let version = currentVersion(db);
@@ -197,8 +206,15 @@ function runMigrations(db) {
   if (version < 4) {
     migrateToV4(db);
     db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (4)').run();
+    version = 4;
   } else {
     migrateToV4(db);
+  }
+  if (version < 5) {
+    migrateToV5(db);
+    db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (5)').run();
+  } else {
+    migrateToV5(db);
   }
 }
 

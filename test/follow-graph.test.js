@@ -30,6 +30,7 @@ function sampleResponse() {
                             result: {
                               rest_id: '111',
                               core: { screen_name: 'alice', name: 'Alice' },
+                              avatar: { image_url: 'https://pbs.twimg.com/profile_images/111/alice_normal.jpg' },
                             },
                           },
                         },
@@ -77,6 +78,8 @@ describe('FollowersYouKnow parser', () => {
       ['111', '222']
     );
     assert.equal(users[0].username, 'alice');
+    assert.equal(users[0].name, 'Alice');
+    assert.equal(users[0].profileImageUrl, 'https://pbs.twimg.com/profile_images/111/alice_normal.jpg');
     assert.equal(extractCursor(json, 'Bottom'), 'CURSOR_BOTTOM');
   });
 
@@ -128,6 +131,9 @@ describe('follow graph repo', () => {
     assert.equal(mutual.fallback, false);
     assert.equal(mutual.edges.length, 1);
     assert.equal(mutual.nodes.length, 2);
+    const alice = mutual.nodes.find((n) => n.id === '111');
+    assert.equal(alice.name, 'Alice');
+    assert.equal(alice.username, 'alice');
     const directed = repo.network({ mutual: false, limit: 50 });
     assert.ok(directed.edges.length >= 3);
     assert.ok(directed.edges.some((e) => e.mutual));
@@ -143,6 +149,37 @@ describe('follow graph repo', () => {
     assert.equal(net.mutual, false);
     assert.equal(net.edges.length, 1);
     assert.equal(net.nodes.length, 2);
+  });
+
+  it('attaches display names and profile images from tweets', () => {
+    repo.seedFromFollowing();
+    repo.markInProgress('111', { reset: true });
+    repo.addFollowers('111', [
+      {
+        accountId: '222',
+        username: 'bob',
+        name: 'Bob',
+        profileImageUrl: 'https://pbs.twimg.com/profile_images/222/bob_normal.jpg',
+      },
+    ]);
+    repo.markDone('111');
+    db.prepare(
+      `INSERT INTO tweets (tweet_id, author_id, author_username, author_name, details_json)
+       VALUES (?, ?, ?, ?, ?)`
+    ).run(
+      '9',
+      '111',
+      'alice',
+      'Alice',
+      JSON.stringify({ author: { profileImageUrl: 'https://pbs.twimg.com/profile_images/111/alice_normal.jpg' } })
+    );
+    const net = repo.network({ mutual: false, limit: 50 });
+    const alice = net.nodes.find((n) => n.id === '111');
+    const bob = net.nodes.find((n) => n.id === '222');
+    assert.equal(alice.name, 'Alice');
+    assert.match(alice.profile_image_url, /alice_normal/);
+    assert.equal(bob.name, 'Bob');
+    assert.match(bob.profile_image_url, /bob_normal/);
   });
 
   it('resumes in_progress before pending', () => {
