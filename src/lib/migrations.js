@@ -1,6 +1,6 @@
 'use strict';
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const DDL = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -144,6 +144,34 @@ function migrateToV3(db) {
   `);
 }
 
+function migrateToV4(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS follow_graph_targets (
+      account_id TEXT PRIMARY KEY,
+      username TEXT,
+      name TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      cursor TEXT,
+      page_count INTEGER NOT NULL DEFAULT 0,
+      known_count INTEGER NOT NULL DEFAULT 0,
+      error TEXT,
+      fetched_at TEXT,
+      updated_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_follow_graph_targets_status ON follow_graph_targets(status);
+    CREATE INDEX IF NOT EXISTS idx_follow_graph_targets_known ON follow_graph_targets(known_count DESC);
+    CREATE TABLE IF NOT EXISTS follow_graph_known_followers (
+      target_id TEXT NOT NULL,
+      follower_id TEXT NOT NULL,
+      follower_username TEXT,
+      follower_name TEXT,
+      PRIMARY KEY (target_id, follower_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_follow_graph_followers_follower
+      ON follow_graph_known_followers(follower_id);
+  `);
+}
+
 function runMigrations(db) {
   db.exec(DDL);
   let version = currentVersion(db);
@@ -162,8 +190,15 @@ function runMigrations(db) {
   if (version < 3) {
     migrateToV3(db);
     db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (3)').run();
+    version = 3;
   } else {
     migrateToV3(db);
+  }
+  if (version < 4) {
+    migrateToV4(db);
+    db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (4)').run();
+  } else {
+    migrateToV4(db);
   }
 }
 

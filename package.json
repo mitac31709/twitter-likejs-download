@@ -23,6 +23,9 @@
     "likes:api-direct": "node src/tools/fetch-likes-api-direct.js",
     "likes:api-direct:until-boundary": "node src/tools/fetch-likes-api-direct.js --until-boundary",
     "likes:capture-spec": "node src/tools/capture-likes-api-spec-playwright.js",
+    "follow-graph:capture-spec": "node src/tools/capture-followers-you-know-spec-playwright.js",
+    "follow-graph:crawl": "node src/cli/crawl-followers-you-know.js",
+    "follow-graph:rank": "node src/cli/crawl-followers-you-know.js --rank",
     "graphify:update": "graphify update .",
     "graphify:label": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/graphify-ollama.ps1 label",
     "graphify:extract": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/graphify-ollama.ps1 extract"

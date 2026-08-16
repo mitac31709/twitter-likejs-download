@@ -38,12 +38,14 @@
   "36": "migrations.js",
   "37": "likes-sync.js",
   "38": "fetch-likes-rettiwt.js",
-  "39": "queries.js",
+  "39": "export-rettiwt-key-from-playwright.js",
   "40": "config.js",
-  "41": "download-tweets.js",
-  "42": "archive-follow.test.js",
-  "43": "tweets.js",
+  "41": "probe-following-graphql.js",
+  "42": "export-cookie-from-playwright.js",
+  "43": "loadCheckpoint",
   "44": "resolveBoundarySequence",
   "45": "likes-sync-boundary.test.js",
-  "46": "ConcurrencyLimiter"
+  "46": "crawl-followers-you-know.js",
+  "47": "capture-followers-you-know-spec-playwright.js",
+  "48": "playwright-auth.js"
 }

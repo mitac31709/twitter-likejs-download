@@ -12,6 +12,7 @@ rettiwt-api-key.txt
 like.js
 following.js
 likes.js
+/twitter-*
 
 # --- 実行時データ ---
 /data/
@@ -30,6 +31,7 @@ likes-playwright-checkpoint.json
 likes-playwright-diff.json
 likes-playwright-diff.part*.js
 likes-api-spec.json
+followers-you-know-spec.json
 
 # 解析スクリプトの出力
 /user-analysis/*.json
