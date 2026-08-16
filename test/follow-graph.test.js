@@ -123,6 +123,26 @@ describe('follow graph repo', () => {
     assert.equal(ranked[0].known_count, 2);
     assert.equal(ranked[1].known_count, 1);
     assert.equal(repo.listKnownFollowers('111').length, 2);
+    const mutual = repo.network({ mutual: true, limit: 50 });
+    assert.equal(mutual.mutual, true);
+    assert.equal(mutual.fallback, false);
+    assert.equal(mutual.edges.length, 1);
+    assert.equal(mutual.nodes.length, 2);
+    const directed = repo.network({ mutual: false, limit: 50 });
+    assert.ok(directed.edges.length >= 3);
+    assert.ok(directed.edges.some((e) => e.mutual));
+  });
+
+  it('falls back to directed edges when no mutual pairs exist', () => {
+    repo.seedFromFollowing();
+    repo.markInProgress('111', { reset: true });
+    repo.addFollowers('111', [{ accountId: '222', username: 'bob', name: 'Bob' }]);
+    repo.markDone('111');
+    const net = repo.network({ mutual: true, limit: 50 });
+    assert.equal(net.fallback, true);
+    assert.equal(net.mutual, false);
+    assert.equal(net.edges.length, 1);
+    assert.equal(net.nodes.length, 2);
   });
 
   it('resumes in_progress before pending', () => {

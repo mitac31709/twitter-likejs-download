@@ -54,6 +54,7 @@
           <button type="button" class="nav-btn is-active" data-view="feed">いいね</button>
           <button type="button" class="nav-btn" data-view="gallery">メディア</button>
           <button type="button" class="nav-btn" data-view="authors">アカウント</button>
+          <button type="button" class="nav-btn" data-view="network">つながり</button>
           <button type="button" class="nav-btn" data-view="errors">エラー</button>
           <button type="button" class="nav-btn" data-view="db">データ</button>
         </nav>
@@ -127,6 +128,17 @@
               <span id="gallery-size-label">中</span>
             </label>
           </div>
+          <div class="filters is-hidden" id="filters-network">
+            <select id="network-mode" aria-label="つながりの種類">
+              <option value="mutual">相互フォロー</option>
+              <option value="directed">円内のフォロー</option>
+            </select>
+            <select id="network-limit" aria-label="表示人数">
+              <option value="80">80人</option>
+              <option value="180" selected>180人</option>
+              <option value="400">400人</option>
+            </select>
+          </div>
           <div class="filters is-hidden" id="filters-errors">
             <select id="error-type" aria-label="エラータイプ">
               <option value="">すべてのエラー</option>
@@ -153,6 +165,7 @@
         <button type="button" class="tab-btn is-active" data-view="feed">いいね</button>
         <button type="button" class="tab-btn" data-view="gallery">メディア</button>
         <button type="button" class="tab-btn" data-view="authors">アカウント</button>
+        <button type="button" class="tab-btn" data-view="network">つながり</button>
         <button type="button" class="tab-btn" data-view="errors">エラー</button>
         <button type="button" class="tab-btn" data-view="db">データ</button>
       </nav>

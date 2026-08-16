@@ -211,6 +211,163 @@ function createFollowGraphRepo(dbFactory = getDb) {
       .all(String(targetId));
   }
 
+  function network({ mutual = true, limit = 180, minDegree = 1, q = '' } = {}) {
+    const lim = Math.min(800, Math.max(20, Number.parseInt(limit, 10) || 180));
+    const minDeg = Math.min(50, Math.max(1, Number.parseInt(minDegree, 10) || 1));
+    const query = String(q || '').trim().toLowerCase();
+    const stats = counts();
+    const directedCount = db().prepare('SELECT COUNT(*) AS c FROM follow_graph_known_followers').get().c;
+    const mutualCount = db()
+      .prepare(
+        `SELECT COUNT(*) AS c
+         FROM follow_graph_known_followers a
+         JOIN follow_graph_known_followers b
+           ON b.follower_id = a.target_id AND b.target_id = a.follower_id
+         WHERE a.follower_id < a.target_id`
+      )
+      .get().c;
+
+    const wantMutual = mutual !== false && mutual !== '0' && mutual !== 'directed';
+    let usedMutual = wantMutual;
+    let raw = wantMutual
+      ? db()
+          .prepare(
+            `SELECT a.follower_id AS source, a.target_id AS target
+             FROM follow_graph_known_followers a
+             JOIN follow_graph_known_followers b
+               ON b.follower_id = a.target_id AND b.target_id = a.follower_id
+             WHERE a.follower_id < a.target_id`
+          )
+          .all()
+      : db()
+          .prepare(
+            `SELECT follower_id AS source, target_id AS target
+             FROM follow_graph_known_followers`
+          )
+          .all();
+
+    let fallback = false;
+    if (wantMutual && raw.length === 0 && directedCount > 0) {
+      usedMutual = false;
+      fallback = true;
+      raw = db()
+        .prepare(
+          `SELECT follower_id AS source, target_id AS target
+           FROM follow_graph_known_followers`
+        )
+        .all();
+    }
+
+    const labels = new Map();
+    for (const row of db()
+      .prepare(`SELECT account_id, username, name, known_count, status FROM follow_graph_targets`)
+      .all()) {
+      labels.set(String(row.account_id), {
+        username: row.username || null,
+        name: row.name || null,
+        known_count: row.known_count || 0,
+        status: row.status,
+      });
+    }
+    for (const row of db()
+      .prepare(
+        `SELECT follower_id, follower_username, follower_name FROM follow_graph_known_followers`
+      )
+      .all()) {
+      const id = String(row.follower_id);
+      const cur = labels.get(id) || { username: null, name: null, known_count: 0, status: null };
+      if (!cur.username && row.follower_username) cur.username = row.follower_username;
+      if (!cur.name && row.follower_name) cur.name = row.follower_name;
+      labels.set(id, cur);
+    }
+
+    const degree = new Map();
+    const bump = (id) => degree.set(id, (degree.get(id) || 0) + 1);
+    for (const e of raw) {
+      bump(String(e.source));
+      bump(String(e.target));
+    }
+
+    const matchesQuery = (id) => {
+      if (!query) return true;
+      const meta = labels.get(id) || {};
+      return (
+        id.toLowerCase().includes(query) ||
+        String(meta.username || '').toLowerCase().includes(query) ||
+        String(meta.name || '').toLowerCase().includes(query)
+      );
+    };
+
+    let nodeIds = [...degree.keys()].filter((id) => (degree.get(id) || 0) >= minDeg);
+    if (query) {
+      const hit = new Set(nodeIds.filter(matchesQuery));
+      const keep = new Set(hit);
+      for (const e of raw) {
+        const s = String(e.source);
+        const t = String(e.target);
+        if (hit.has(s)) keep.add(t);
+        if (hit.has(t)) keep.add(s);
+      }
+      nodeIds = nodeIds.filter((id) => keep.has(id));
+    }
+    nodeIds.sort((a, b) => {
+      if (query) {
+        const hb = matchesQuery(b) ? 1 : 0;
+        const ha = matchesQuery(a) ? 1 : 0;
+        if (hb !== ha) return hb - ha;
+      }
+      return (degree.get(b) || 0) - (degree.get(a) || 0) || a.localeCompare(b);
+    });
+    const truncated = nodeIds.length > lim;
+    nodeIds = nodeIds.slice(0, lim);
+    const keep = new Set(nodeIds);
+    const edges = raw
+      .filter((e) => keep.has(String(e.source)) && keep.has(String(e.target)))
+      .map((e) => ({
+        source: String(e.source),
+        target: String(e.target),
+        mutual: usedMutual || false,
+      }));
+
+    if (!usedMutual) {
+      const pair = new Set();
+      for (const e of raw) pair.add(`${e.source}\t${e.target}`);
+      for (const e of edges) {
+        e.mutual = pair.has(`${e.target}\t${e.source}`);
+      }
+    }
+
+    const nodes = nodeIds.map((id) => {
+      const meta = labels.get(id) || {};
+      return {
+        id,
+        username: meta.username || null,
+        name: meta.name || null,
+        degree: degree.get(id) || 0,
+        known_count: meta.known_count || 0,
+        status: meta.status || null,
+      };
+    });
+
+    return {
+      ready: true,
+      mutual: usedMutual,
+      fallback,
+      truncated,
+      nodes,
+      edges,
+      stats: {
+        targets: stats.total,
+        done: stats.done,
+        pending: stats.pending,
+        directed_edges: directedCount,
+        mutual_edges: mutualCount,
+        shown_nodes: nodes.length,
+        shown_edges: edges.length,
+      },
+    };
+  }
+
   return {
     seedFromIds,
     seedFromFollowing,
@@ -224,6 +381,7 @@ function createFollowGraphRepo(dbFactory = getDb) {
     markError,
     ranking,
     listKnownFollowers,
+    network,
   };
 }
 

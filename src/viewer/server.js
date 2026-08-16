@@ -385,6 +385,20 @@ function createViewerServer(options = {}) {
       return;
     }
 
+    if (req.method === 'GET' && p === '/api/follow-graph') {
+      sendJson(
+        res,
+        200,
+        queries.getFollowGraphNetwork({
+          mutual: q.mutual !== '0' && q.mode !== 'directed',
+          limit: q.limit,
+          minDegree: q.minDegree,
+          q: q.q,
+        })
+      );
+      return;
+    }
+
     if (req.method === 'GET' && p === '/api/tables') {
       sendJson(res, 200, { items: queries.listTables() });
       return;

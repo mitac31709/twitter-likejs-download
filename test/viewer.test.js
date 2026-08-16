@@ -291,11 +291,15 @@ describe('viewer http', () => {
     assert.match(html, /menu-toggle/);
     assert.match(html, /1DA1F2|bird/);
     assert.match(html, /favicon\.ico/);
+    assert.match(html, /つながり/);
     const media = await fetch(`${base}/media/100/AAA.jpg`);
     assert.equal(media.status, 200);
     const author = await fetch(`${base}/api/authors/alice`).then((r) => r.json());
     assert.equal(author.username, 'alice');
     assert.equal(author.tweets, 1);
+    const graph = await fetch(`${base}/api/follow-graph`).then((r) => r.json());
+    assert.equal(graph.ready, true);
+    assert.equal(graph.nodes.length, 0);
   });
 });
 

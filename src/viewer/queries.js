@@ -3,6 +3,7 @@
 const { assertReadOnlySql } = require('./sql-guard');
 const { filenameFromUrl } = require('./files');
 const { extractAuthorId, extractProfileImageUrl } = require('../lib/author-id');
+const { createFollowGraphRepo } = require('../lib/repositories/follow-graph');
 
 const LIST_LIMIT_MAX = 100;
 const SQL_ROW_MAX = 500;
@@ -923,6 +924,29 @@ function createViewerQueries(db) {
     };
   }
 
+  function getFollowGraphNetwork(opts = {}) {
+    if (!tableExists(db, 'follow_graph_targets') || !tableExists(db, 'follow_graph_known_followers')) {
+      return {
+        ready: false,
+        mutual: true,
+        fallback: false,
+        truncated: false,
+        nodes: [],
+        edges: [],
+        stats: {
+          targets: 0,
+          done: 0,
+          pending: 0,
+          directed_edges: 0,
+          mutual_edges: 0,
+          shown_nodes: 0,
+          shown_edges: 0,
+        },
+      };
+    }
+    return createFollowGraphRepo(() => db).network(opts);
+  }
+
   return {
     getStats,
     getArchiveMeta,
@@ -936,6 +960,7 @@ function createViewerQueries(db) {
     browseTable,
     runSelect,
     followReady,
+    getFollowGraphNetwork,
   };
 }
 

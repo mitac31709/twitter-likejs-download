@@ -54,6 +54,8 @@ const state = {
   gallerySize: readGallerySize(),
   imageFit: readImageFit(),
   theme: readTheme(),
+  networkMode: 'mutual',
+  networkLimit: 180,
   offset: 0,
   rendered: 0,
   total: 0,
@@ -70,6 +72,7 @@ const state = {
   sqlError: '',
   stats: null,
   authors: [],
+  networkStop: null,
   lightbox: { items: [], index: 0 },
 };
 
@@ -213,7 +216,17 @@ function showListLoading({ keepProfile = false } = {}) {
   canvas.innerHTML = '<div class="empty is-loading">読み込み中…</div>';
 }
 
+function stopNetworkSim() {
+  if (typeof state.networkStop === 'function') {
+    state.networkStop();
+    state.networkStop = null;
+  }
+}
+
 function resetList({ keepProfile = false } = {}) {
+  stopNetworkSim();
+  canvas.classList.remove('is-network');
+  stopNetworkSim();
   state.loadToken += 1;
   state.loading = false;
   state.offset = 0;
@@ -298,7 +311,7 @@ function renderAuthors() {
 
 async function loadMore() {
   if (state.loading || state.done) return;
-  if (state.view === 'db') return;
+  if (state.view === 'db' || state.view === 'network') return;
   const token = state.loadToken;
   state.loading = true;
   const isFirstPage = state.offset === 0;
@@ -352,6 +365,372 @@ async function loadMore() {
     $('result-count')?.classList.remove('is-busy');
     setLoadMoreStatus(state.done ? (state.items.length ? 'すべて読み込みました' : '') : '下にスクロールで続きを表示');
   }
+}
+
+async function loadNetwork() {
+  const token = state.loadToken;
+  setAppStatus('読み込み中…', { busy: true });
+  canvas.classList.add('is-network');
+  try {
+    const qs = new URLSearchParams({
+      limit: String(state.networkLimit || 180),
+      q: state.q || '',
+    });
+    if (state.networkMode === 'directed') qs.set('mutual', '0');
+    const data = await api(`/api/follow-graph?${qs}`);
+    if (token !== state.loadToken) return;
+    renderNetwork(data);
+  } catch (err) {
+    if (token !== state.loadToken) return;
+    canvas.classList.remove('is-network');
+    canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+    setAppStatus('読み込みに失敗しました');
+  } finally {
+    if (token !== state.loadToken) return;
+    document.body.classList.remove('is-busy');
+    canvas.setAttribute('aria-busy', 'false');
+    $('result-count')?.classList.remove('is-busy');
+  }
+}
+
+function renderNetwork(data) {
+  stopNetworkSim();
+  const st = (data && data.stats) || {};
+  const emptyCrawl = !data || !data.ready || (!st.directed_edges && !(data.nodes || []).length);
+  if (emptyCrawl) {
+    canvas.classList.remove('is-network');
+    canvas.innerHTML = `<div class="empty">フォロー円のつながりを表示するには、先にクロールしてください。<br><code>npm run follow-graph:crawl -- --delay-ms=800</code></div>`;
+    setAppStatus('つながりデータなし');
+    return;
+  }
+  if (!(data.nodes || []).length) {
+    canvas.classList.remove('is-network');
+    canvas.innerHTML =
+      '<div class="empty">表示できるつながりがありません。検索を緩めるか、「円内のフォロー」に切り替えてください。</div>';
+    setAppStatus('表示できるノードなし');
+    return;
+  }
+  canvas.classList.add('is-network');
+  const modeLabel = data.fallback
+    ? '相互はまだないため円内フォローを表示'
+    : data.mutual
+      ? '相互フォロー'
+      : '円内のフォロー（太線が相互）';
+  const truncated = data.truncated ? ' · 次数の高い順に制限' : '';
+  const progress =
+    st.targets != null ? ` · 取得 ${Number(st.done || 0).toLocaleString()}/${Number(st.targets).toLocaleString()}` : '';
+  setAppStatus(
+    `${Number(st.shown_nodes).toLocaleString()}人 · ${Number(st.shown_edges).toLocaleString()}本 · ${modeLabel}${truncated}${progress}`
+  );
+  canvas.innerHTML = `<div class="network-wrap" id="network-wrap">
+    <canvas id="network-canvas" aria-label="フォロー関係のネットワーク図"></canvas>
+    <div class="network-legend">
+      <span class="network-swatch is-mutual"></span>相互
+      <span class="network-swatch is-directed"></span>一方通行
+      <span>ドラッグで移動 · ホイールで拡大 · クリックでプロフィール</span>
+    </div>
+    <div class="network-tip" id="network-tip" hidden></div>
+  </div>`;
+  state.networkStop = mountNetworkGraph(data);
+}
+
+function cssVar(name, fallback) {
+  const v = getComputedStyle(document.body).getPropertyValue(name).trim();
+  return v || fallback;
+}
+
+function mountNetworkGraph(data) {
+  const wrap = $('network-wrap');
+  const cnv = $('network-canvas');
+  const tip = $('network-tip');
+  if (!wrap || !cnv) return () => {};
+
+  const nodes = data.nodes.map((n, i) => {
+    const ang = (i / Math.max(data.nodes.length, 1)) * Math.PI * 2;
+    const r = 48 + (i % 14) * 10;
+    return { ...n, x: Math.cos(ang) * r, y: Math.sin(ang) * r, vx: 0, vy: 0, fx: null, fy: null };
+  });
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const links = data.edges
+    .map((e) => ({ source: byId.get(e.source), target: byId.get(e.target), mutual: !!e.mutual }))
+    .filter((e) => e.source && e.target);
+
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  const cam = { x: 0, y: 0, k: 1 };
+  let raf = 0;
+  let running = true;
+  let alpha = 1;
+  let hover = null;
+  let dragNode = null;
+  let panning = false;
+  let lastPtr = null;
+  let moved = 0;
+  let ended = false;
+
+  function nodeR(n) {
+    return Math.min(16, 3.5 + Math.sqrt(n.degree || 1) * 1.8);
+  }
+
+  function worldFromEvent(ev) {
+    const rect = cnv.getBoundingClientRect();
+    const sx = ev.clientX - rect.left;
+    const sy = ev.clientY - rect.top;
+    return {
+      x: (sx - width / 2 - cam.x) / cam.k,
+      y: (sy - height / 2 - cam.y) / cam.k,
+      sx,
+      sy,
+    };
+  }
+
+  function hit(wx, wy) {
+    let best = null;
+    let bestD = Infinity;
+    for (const n of nodes) {
+      const r = nodeR(n) + 5;
+      const d = (n.x - wx) ** 2 + (n.y - wy) ** 2;
+      if (d <= r * r && d < bestD) {
+        best = n;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  function resize() {
+    const rect = wrap.getBoundingClientRect();
+    width = Math.max(1, rect.width);
+    height = Math.max(1, rect.height);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cnv.width = Math.round(width * dpr);
+    cnv.height = Math.round(height * dpr);
+    cnv.style.width = `${width}px`;
+    cnv.style.height = `${height}px`;
+    draw();
+  }
+
+  function draw() {
+    const ctx = cnv.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const accent = cssVar('--accent', '#1da1f2');
+    const faint = cssVar('--faint', '#aab8c2');
+    const text = cssVar('--text', '#14171a');
+    const ok = cssVar('--ok', '#17bf63');
+    ctx.save();
+    ctx.translate(width / 2 + cam.x, height / 2 + cam.y);
+    ctx.scale(cam.k, cam.k);
+    for (const l of links) {
+      ctx.beginPath();
+      ctx.moveTo(l.source.x, l.source.y);
+      ctx.lineTo(l.target.x, l.target.y);
+      ctx.strokeStyle = l.mutual ? accent : faint;
+      ctx.lineWidth = (l.mutual ? 1.8 : 1) / cam.k;
+      ctx.globalAlpha = l.mutual ? 0.88 : 0.42;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    const showAllLabels = cam.k >= 1.2 || nodes.length <= 40;
+    for (const n of nodes) {
+      const r = nodeR(n);
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = n === hover || n === dragNode ? ok : accent;
+      ctx.fill();
+      if (n === hover) {
+        ctx.strokeStyle = text;
+        ctx.lineWidth = 1.6 / cam.k;
+        ctx.stroke();
+      }
+      const label = n.username ? `@${n.username}` : n.name;
+      if (label && (showAllLabels || n.degree >= 4 || n === hover)) {
+        ctx.font = `${Math.max(9, 11 / cam.k)}px ${cssVar('--font', 'sans-serif')}`;
+        ctx.fillStyle = text;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(label, n.x, n.y + r + 3 / cam.k);
+      }
+    }
+    ctx.restore();
+  }
+
+  function showTip(n, sx, sy) {
+    if (!tip) return;
+    if (!n) {
+      tip.hidden = true;
+      return;
+    }
+    const title = n.username ? `@${n.username}` : n.name || n.id;
+    const bits = [n.name && n.username ? n.name : '', `次数 ${n.degree}`].filter(Boolean);
+    tip.innerHTML = `<b>${esc(title)}</b>${bits.length ? `<span>${esc(bits.join(' · '))}</span>` : ''}`;
+    tip.hidden = false;
+    const tw = tip.offsetWidth || 160;
+    const th = tip.offsetHeight || 40;
+    tip.style.left = `${Math.min(width - tw - 8, Math.max(8, sx + 14))}px`;
+    tip.style.top = `${Math.min(height - th - 8, Math.max(8, sy + 14))}px`;
+  }
+
+  function onPointerDown(ev) {
+    if (ev.button != null && ev.button !== 0) return;
+    ended = false;
+    const w = worldFromEvent(ev);
+    const n = hit(w.x, w.y);
+    moved = 0;
+    lastPtr = { x: ev.clientX, y: ev.clientY };
+    if (n) {
+      dragNode = n;
+      n.fx = n.x;
+      n.fy = n.y;
+      alpha = Math.max(alpha, 0.28);
+    } else {
+      panning = true;
+    }
+    cnv.classList.add('is-dragging');
+    try {
+      cnv.setPointerCapture(ev.pointerId);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function onPointerMove(ev) {
+    const w = worldFromEvent(ev);
+    if (lastPtr && (dragNode || panning)) {
+      const dx = ev.clientX - lastPtr.x;
+      const dy = ev.clientY - lastPtr.y;
+      moved += Math.abs(dx) + Math.abs(dy);
+      lastPtr = { x: ev.clientX, y: ev.clientY };
+      if (dragNode) {
+        dragNode.fx = w.x;
+        dragNode.fy = w.y;
+        dragNode.x = w.x;
+        dragNode.y = w.y;
+      } else if (panning) {
+        cam.x += dx;
+        cam.y += dy;
+      }
+      draw();
+      return;
+    }
+    hover = hit(w.x, w.y);
+    cnv.style.cursor = hover ? 'pointer' : 'grab';
+    showTip(hover, w.sx, w.sy);
+    draw();
+  }
+
+  function onPointerUp() {
+    if (ended) return;
+    ended = true;
+    const clicked = dragNode;
+    if (clicked && moved < 8 && clicked.username) openAuthor(clicked.username);
+    if (dragNode) {
+      dragNode.fx = null;
+      dragNode.fy = null;
+    }
+    dragNode = null;
+    panning = false;
+    lastPtr = null;
+    cnv.classList.remove('is-dragging');
+    cnv.style.cursor = 'grab';
+  }
+
+  function onWheel(ev) {
+    ev.preventDefault();
+    const w = worldFromEvent(ev);
+    const next = Math.min(4, Math.max(0.25, cam.k * (ev.deltaY < 0 ? 1.08 : 1 / 1.08)));
+    cam.x = w.sx - width / 2 - w.x * next;
+    cam.y = w.sy - height / 2 - w.y * next;
+    cam.k = next;
+    draw();
+  }
+
+  function tick() {
+    if (!running) return;
+    if (alpha > 0.018 && !dragNode) {
+      alpha *= 0.986;
+      const n = nodes.length;
+      for (let i = 0; i < n; i++) {
+        const a = nodes[i];
+        for (let j = i + 1; j < n; j++) {
+          const b = nodes[j];
+          let dx = a.x - b.x;
+          let dy = a.y - b.y;
+          const dist2 = dx * dx + dy * dy || 0.01;
+          const dist = Math.sqrt(dist2);
+          const f = (880 * alpha) / dist2;
+          dx /= dist;
+          dy /= dist;
+          if (a.fx == null) {
+            a.vx += dx * f;
+            a.vy += dy * f;
+          }
+          if (b.fx == null) {
+            b.vx -= dx * f;
+            b.vy -= dy * f;
+          }
+        }
+      }
+      for (const l of links) {
+        const a = l.source;
+        const b = l.target;
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
+        const k = (dist - (l.mutual ? 72 : 98)) * 0.012 * alpha;
+        dx = (dx / dist) * k;
+        dy = (dy / dist) * k;
+        if (a.fx == null) {
+          a.vx += dx;
+          a.vy += dy;
+        }
+        if (b.fx == null) {
+          b.vx -= dx;
+          b.vy -= dy;
+        }
+      }
+      for (const node of nodes) {
+        if (node.fx != null) {
+          node.x = node.fx;
+          node.y = node.fy;
+          node.vx = 0;
+          node.vy = 0;
+          continue;
+        }
+        node.vx += -node.x * 0.004 * alpha;
+        node.vy += -node.y * 0.004 * alpha;
+        node.vx *= 0.72;
+        node.vy *= 0.72;
+        node.x += node.vx;
+        node.y += node.vy;
+      }
+    }
+    draw();
+    raf = requestAnimationFrame(tick);
+  }
+
+  cnv.addEventListener('pointerdown', onPointerDown);
+  cnv.addEventListener('pointermove', onPointerMove);
+  cnv.addEventListener('pointerup', onPointerUp);
+  cnv.addEventListener('pointercancel', onPointerUp);
+  cnv.addEventListener('wheel', onWheel, { passive: false });
+  const ro = new ResizeObserver(resize);
+  ro.observe(wrap);
+  resize();
+  raf = requestAnimationFrame(tick);
+
+  return () => {
+    running = false;
+    cancelAnimationFrame(raf);
+    ro.disconnect();
+    cnv.removeEventListener('pointerdown', onPointerDown);
+    cnv.removeEventListener('pointermove', onPointerMove);
+    cnv.removeEventListener('pointerup', onPointerUp);
+    cnv.removeEventListener('pointercancel', onPointerUp);
+    cnv.removeEventListener('wheel', onWheel);
+  };
 }
 
 function mediaGrid(files, tweetId, author) {
@@ -799,13 +1178,17 @@ function setInspectorOpen(open) {
 function updateFilterVisibility() {
   const isFeedish = state.view === 'feed' || state.view === 'gallery' || state.view === 'author';
   const isAuthors = state.view === 'authors';
+  const isNetwork = state.view === 'network';
   $('filters-feed').classList.toggle('is-hidden', !(isFeedish || isAuthors));
   $('filters-feed').classList.toggle('is-authors-mode', isAuthors);
   $('filters-errors').classList.toggle('is-hidden', state.view !== 'errors');
+  $('filters-network').classList.toggle('is-hidden', !isNetwork);
   $('gallery-size-wrap').classList.toggle(
     'is-hidden',
     state.view !== 'gallery' && !(state.view === 'author' && state.authorTab === 'media')
   );
+  const q = $('q');
+  if (q) q.placeholder = isNetwork ? 'アカウントを検索' : 'いいねを検索';
 }
 
 function setView(view, { keepAuthor = false } = {}) {
@@ -825,6 +1208,8 @@ function setView(view, { keepAuthor = false } = {}) {
   resetList();
   if (view === 'authors') {
     if (location.hash !== '#authors') history.pushState({ view: 'authors' }, '', '#authors');
+  } else if (view === 'network') {
+    if (location.hash !== '#network') history.pushState({ view: 'network' }, '', '#network');
   } else if (view !== 'author' && location.hash) {
     history.pushState({ view }, '', location.pathname + location.search);
   }
@@ -832,6 +1217,9 @@ function setView(view, { keepAuthor = false } = {}) {
     setAppStatus('読み込み中…', { busy: true });
     canvas.innerHTML = '<div class="empty is-loading">読み込み中…</div>';
     loadDb();
+  } else if (view === 'network') {
+    showListLoading();
+    loadNetwork();
   } else {
     showListLoading();
     loadMore();
@@ -1267,7 +1655,11 @@ function bind() {
 
   const reload = debounce(() => {
     if (state.view === 'db') loadDb();
-    else if (state.view === 'author') {
+    else if (state.view === 'network') {
+      resetList();
+      showListLoading();
+      loadNetwork();
+    } else if (state.view === 'author') {
       resetList({ keepProfile: true });
       showListLoading({ keepProfile: true });
       loadMore();
@@ -1337,6 +1729,14 @@ function bind() {
     state.errorType = e.target.value;
     reload();
   });
+  $('network-mode').addEventListener('change', (e) => {
+    state.networkMode = e.target.value === 'directed' ? 'directed' : 'mutual';
+    if (state.view === 'network') reload();
+  });
+  $('network-limit').addEventListener('change', (e) => {
+    state.networkLimit = Number.parseInt(e.target.value, 10) || 180;
+    if (state.view === 'network') reload();
+  });
   $('author-q').addEventListener(
     'input',
     debounce(async (e) => {
@@ -1391,6 +1791,7 @@ function bind() {
       if (e.key === 'g') setView('gallery');
       if (e.key === 'f') setView('feed');
       if (e.key === 'p') setView('authors');
+      if (e.key === 'n') setView('network');
       if (e.key === 'e') setView('errors');
       if (e.key === 'd') setView('db');
     }
@@ -1453,6 +1854,10 @@ function applyLocation() {
   }
   if (h === 'authors') {
     if (state.view !== 'authors') setView('authors');
+    return true;
+  }
+  if (h === 'network') {
+    if (state.view !== 'network') setView('network');
     return true;
   }
   return false;
