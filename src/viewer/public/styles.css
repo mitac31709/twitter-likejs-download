@@ -20,7 +20,7 @@
   --radius: 16px;
   --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", "Hiragino Sans", "Yu Gothic UI", sans-serif;
   --mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
-  --timeline: 600px;
+  --timeline: min(100%, 1200px);
   --media-bg: #e1e8ed;
   --scrim: rgba(0, 0, 0, 0.55);
   --color-scheme: light;
@@ -350,7 +350,13 @@ button.avatar { cursor: pointer; color: #fff; }
 .who span, .who-link span:not(.who-name) { color: var(--muted); font-weight: 400; margin-left: 4px; }
 .who-name { font-weight: 700; color: var(--text); }
 .meta { color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
-.eng { white-space: nowrap; }
+.card-eng {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.eng { display: inline; white-space: normal; }
 .badge {
   font-size: 11px;
   padding: 2px 8px;
@@ -391,12 +397,12 @@ button.avatar { cursor: pointer; color: #fff; }
 .media-cell { position: relative; overflow: hidden; cursor: zoom-in; }
 .media-grid img, .media-grid video, .thumb {
   width: 100%;
-  height: 220px;
+  height: min(280px, 36vh);
   object-fit: cover;
   background: var(--media-bg);
   display: block;
 }
-.media-grid.n1 img, .media-grid.n1 video { height: min(420px, 52vh); }
+.media-grid.n1 img, .media-grid.n1 video { height: min(640px, 68vh); }
 .media-tip, .g-item .g-cap {
   position: absolute;
   inset: auto 0 0;
@@ -441,7 +447,7 @@ button.avatar { cursor: pointer; color: #fff; }
   display: block;
 }
 .vid-fallback {
-  height: 220px;
+  height: min(280px, 36vh);
   display: grid;
   place-items: center;
   background: var(--lift);
@@ -452,7 +458,7 @@ button.avatar { cursor: pointer; color: #fff; }
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(var(--gallery-size, 188px), 1fr));
   gap: 2px;
-  max-width: 920px;
+  max-width: var(--timeline);
   margin: 0 auto;
   background: var(--stage);
   border-left: 1px solid var(--line);
@@ -495,7 +501,7 @@ body[data-image-fit="contain"] .profile-hero video {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 10px;
-  max-width: 920px;
+  max-width: var(--timeline);
   margin: 0 auto;
   padding: 16px;
 }
@@ -952,10 +958,10 @@ pre.json {
   }
   .meta { flex-wrap: wrap; }
   .media-grid img, .media-grid video, .thumb {
-    height: 160px;
+    height: min(200px, 32vh);
   }
   .media-grid.n1 img, .media-grid.n1 video {
-    height: min(360px, 48vh);
+    height: min(420px, 52vh);
   }
   .gallery {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--gallery-size, 148px)), 1fr));

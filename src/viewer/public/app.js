@@ -447,10 +447,11 @@ function feedCardHtml(t) {
             ${who}
             <div class="meta">${followBadge(t.is_following)}${statusBadge(t.status, t.error_type)}<span>${esc(
               fmtDate(t.created_at)
-            )}</span>${stats}</div>
+            )}</span></div>
           </div>
           <div class="text">${esc(t.text || '')}</div>
           ${mediaGrid(t.files, t.tweet_id, t.author_username)}
+          ${stats ? `<div class="card-eng">${stats}</div>` : ''}
         </div>
       </article>`;
 }
