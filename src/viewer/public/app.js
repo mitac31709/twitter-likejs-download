@@ -1457,7 +1457,7 @@ function mountNetworkGraph(data) {
       const baseW = (l.mutual ? 1.6 : 0.8) / cam.k;
       const dimW = 0.6 / cam.k;
       const hiW = 2.8 / cam.k;
-      const color = l.mutual || l.hl > 0.02 ? accent : faint;
+      const color = l.mutual ? accent : faint;
       const widthW = lerp(lerp(baseW, dimW, focusAmt), hiW, l.hl);
       ctx.strokeStyle = color;
       ctx.fillStyle = color;
