@@ -29,6 +29,7 @@ function columnExists(db, table, column) {
 
 function createViewerQueries(db) {
   const hasAuthorId = columnExists(db, 'tweets', 'author_id');
+  const hasUsers = tableExists(db, 'users');
   const hasFollowing = tableExists(db, 'archive_following');
   const hasFollowers = tableExists(db, 'archive_followers');
   const hasBlocks = tableExists(db, 'archive_blocks');
@@ -41,6 +42,10 @@ function createViewerQueries(db) {
     json_extract(t.details_json, '$.author.profileImageURL')
   )`;
 
+  const authorsCountSql = hasUsers
+    ? `(SELECT COUNT(*) FROM users) AS authors`
+    : `(SELECT COUNT(DISTINCT author_username) FROM tweets WHERE author_username IS NOT NULL AND author_username != '') AS authors`;
+
   const stmtStats = db.prepare(`
     SELECT
       (SELECT COUNT(*) FROM liked_tweets) AS liked,
@@ -48,7 +53,7 @@ function createViewerQueries(db) {
       (SELECT COUNT(*) FROM tweets WHERE has_media = 1) AS with_media,
       (SELECT COUNT(*) FROM media_items) AS media_items,
       (SELECT COUNT(*) FROM tweet_errors) AS errors,
-      (SELECT COUNT(DISTINCT author_username) FROM tweets WHERE author_username IS NOT NULL AND author_username != '') AS authors
+      ${authorsCountSql}
   `);
 
   const stmtStatusCounts = db.prepare(
@@ -120,9 +125,11 @@ function createViewerQueries(db) {
       followers: hasFollowers ? db.prepare('SELECT COUNT(*) AS c FROM archive_followers').get().c : 0,
       blocks: hasBlocks ? db.prepare('SELECT COUNT(*) AS c FROM archive_blocks').get().c : 0,
       mutes: hasMutes ? db.prepare('SELECT COUNT(*) AS c FROM archive_mutes').get().c : 0,
-      authors_with_id: hasAuthorId
-        ? db.prepare(`SELECT COUNT(DISTINCT author_id) AS c FROM tweets WHERE author_id IS NOT NULL`).get().c
-        : 0,
+      authors_with_id: hasUsers
+        ? db.prepare(`SELECT COUNT(*) AS c FROM users WHERE author_id IS NOT NULL`).get().c
+        : hasAuthorId
+          ? db.prepare(`SELECT COUNT(DISTINCT author_id) AS c FROM tweets WHERE author_id IS NOT NULL`).get().c
+          : 0,
       follow_ready: followReady,
     };
   }
@@ -179,11 +186,60 @@ function createViewerQueries(db) {
     };
   }
 
+  function listAuthorsFromUsers({ query, lim, off, followFilter }) {
+    const where = [`u.username IS NOT NULL`, `trim(u.username) != ''`];
+    const params = [];
+    if (followReady && followFilter) {
+      if (followFilter === '1' || followFilter === 'following') {
+        where.push('af.account_id IS NOT NULL');
+      } else if (followFilter === '0' || followFilter === 'not_following') {
+        where.push('u.author_id IS NOT NULL');
+        where.push('af.account_id IS NULL');
+      } else if (followFilter === 'unknown') {
+        where.push('u.author_id IS NULL');
+      }
+    }
+    if (query) {
+      where.push(`(u.username LIKE ? ESCAPE '\\' OR IFNULL(u.name, '') LIKE ? ESCAPE '\\')`);
+      const like = `%${escapeLike(query)}%`;
+      params.push(like, like);
+    }
+    const fromSql = followReady
+      ? `FROM users u LEFT JOIN archive_following af ON af.account_id = u.author_id`
+      : `FROM users u`;
+    const whereSql = `WHERE ${where.join(' AND ')}`;
+    const followingCol = followReady
+      ? `(CASE WHEN af.account_id IS NOT NULL THEN 1 ELSE 0 END) AS is_following`
+      : `NULL AS is_following`;
+    const total = db.prepare(`SELECT COUNT(*) AS c ${fromSql} ${whereSql}`).get(...params).c;
+    const items = db
+      .prepare(
+        `SELECT
+           u.username,
+           u.name,
+           u.tweet_count AS c,
+           u.with_media,
+           u.profile_image_url,
+           u.author_id,
+           ${followingCol}
+         ${fromSql}
+         ${whereSql}
+         ORDER BY u.tweet_count DESC, u.username ASC
+         LIMIT ? OFFSET ?`
+      )
+      .all(...params, lim, off);
+    return { total, limit: lim, offset: off, items, follow_ready: followReady };
+  }
+
   function listAuthors({ q = '', limit = 80, offset = 0, following = '' } = {}) {
     const lim = clampInt(limit, 80, 1, 400);
     const off = clampInt(offset, 0, 0, 1_000_000);
     const query = String(q || '').trim();
     const followFilter = String(following || '');
+
+    if (hasUsers) {
+      return listAuthorsFromUsers({ query, lim, off, followFilter });
+    }
 
     if (!followReady || !followFilter) {
       if (!query) {
@@ -272,12 +328,8 @@ function createViewerQueries(db) {
     }
   }
 
-  function getAuthor(username) {
-    const uname = String(username || '')
-      .replace(/^@/, '')
-      .trim();
-    if (!uname) return null;
-    const summary = db
+  function getAuthorSummaryFromTweets(uname) {
+    return db
       .prepare(
         `SELECT
            author_username AS username,
@@ -286,12 +338,38 @@ function createViewerQueries(db) {
            COUNT(*) AS tweets,
            SUM(CASE WHEN has_media = 1 THEN 1 ELSE 0 END) AS with_media,
            CAST(MIN(CAST(tweet_id AS INTEGER)) AS TEXT) AS oldest_id,
-           CAST(MAX(CAST(tweet_id AS INTEGER)) AS TEXT) AS newest_id
+           CAST(MAX(CAST(tweet_id AS INTEGER)) AS TEXT) AS newest_id,
+           NULL AS profile_image_url
          FROM tweets
          WHERE author_username = ?
          GROUP BY author_username`
       )
       .get(uname);
+  }
+
+  function getAuthor(username) {
+    const uname = String(username || '')
+      .replace(/^@/, '')
+      .trim();
+    if (!uname) return null;
+    let summary = hasUsers
+      ? db
+          .prepare(
+            `SELECT
+               username,
+               name,
+               author_id,
+               tweet_count AS tweets,
+               with_media,
+               oldest_tweet_id AS oldest_id,
+               newest_tweet_id AS newest_id,
+               profile_image_url
+             FROM users
+             WHERE username = ?`
+          )
+          .get(uname)
+      : null;
+    if (!summary) summary = getAuthorSummaryFromTweets(uname);
     if (!summary) return null;
 
     const oldest = db
@@ -313,7 +391,7 @@ function createViewerQueries(db) {
       profile = parseAuthorFromJson(withBio?.details_json) || profile;
     }
 
-    let profileImageUrl = extractProfileImageUrl(profile);
+    let profileImageUrl = summary.profile_image_url || extractProfileImageUrl(profile);
     if (!profileImageUrl) {
       const withAvatar = db
         .prepare(

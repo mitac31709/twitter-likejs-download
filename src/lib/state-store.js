@@ -4,6 +4,7 @@ const { createLikedTweetsRepo } = require('./repositories/liked-tweets');
 const { createTweetStatusRepo } = require('./repositories/tweet-status');
 const { createTweetErrorsRepo } = require('./repositories/tweet-errors');
 const { createTweetsRepo } = require('./repositories/tweets');
+const { createUsersRepo } = require('./repositories/users');
 const { createMediaRepo } = require('./repositories/media');
 const { createCheckpointRepo } = require('./repositories/checkpoint');
 const { ERROR_TYPES, determineErrorType, formatErrorListItem, inferClassifyContext } = require('./error-types');
@@ -19,6 +20,7 @@ function createStateStore(dbOrFactory) {
   const status = createTweetStatusRepo(dbFactory);
   const errors = createTweetErrorsRepo(dbFactory);
   const tweets = createTweetsRepo(dbFactory);
+  const users = createUsersRepo(dbFactory);
   const media = createMediaRepo(dbFactory);
   const checkpoint = createCheckpointRepo(dbFactory);
 
@@ -153,6 +155,7 @@ function createStateStore(dbOrFactory) {
     status,
     errors,
     tweets,
+    users,
     media,
     checkpoint,
     // convenience

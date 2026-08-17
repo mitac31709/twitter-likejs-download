@@ -1,6 +1,6 @@
 'use strict';
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 const DDL = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -181,6 +181,24 @@ function migrateToV5(db) {
   }
 }
 
+function migrateToV6(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      username TEXT PRIMARY KEY,
+      name TEXT,
+      author_id TEXT,
+      profile_image_url TEXT,
+      tweet_count INTEGER NOT NULL DEFAULT 0,
+      with_media INTEGER NOT NULL DEFAULT 0,
+      oldest_tweet_id TEXT,
+      newest_tweet_id TEXT,
+      updated_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_users_tweet_count ON users(tweet_count DESC, username ASC);
+    CREATE INDEX IF NOT EXISTS idx_users_author_id ON users(author_id);
+  `);
+}
+
 function runMigrations(db) {
   db.exec(DDL);
   let version = currentVersion(db);
@@ -213,8 +231,16 @@ function runMigrations(db) {
   if (version < 5) {
     migrateToV5(db);
     db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (5)').run();
+    version = 5;
   } else {
     migrateToV5(db);
+  }
+  if (version < 6) {
+    migrateToV6(db);
+    require('./repositories/users').rebuildUsers(db);
+    db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (6)').run();
+  } else {
+    migrateToV6(db);
   }
 }
 
