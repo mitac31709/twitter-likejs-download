@@ -14,6 +14,38 @@ function createFollowGraphRepo(dbFactory = getDb) {
       .some((c) => c.name === column);
   }
 
+  function hasTable(name) {
+    return !!db().prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?`).get(name);
+  }
+
+  function applyUserFields(cur, row) {
+    if (!row) return;
+    if (!cur.username && row.username) cur.username = row.username;
+    if (!cur.name && row.name) cur.name = row.name;
+    if (!cur.profile_image_url && row.profile_image_url) cur.profile_image_url = row.profile_image_url;
+  }
+
+  function fillLabelsFromUsers(labels) {
+    if (!hasTable('users')) return;
+    const rows = db()
+      .prepare(
+        `SELECT username, name, author_id, profile_image_url
+         FROM users
+         WHERE author_id IS NOT NULL OR IFNULL(trim(username), '') != ''`
+      )
+      .all();
+    const byId = new Map();
+    const byUsername = new Map();
+    for (const row of rows) {
+      if (row.author_id) byId.set(String(row.author_id), row);
+      if (row.username) byUsername.set(String(row.username).toLowerCase(), row);
+    }
+    for (const [id, cur] of labels) {
+      applyUserFields(cur, byId.get(id));
+      if (cur.username) applyUserFields(cur, byUsername.get(String(cur.username).toLowerCase()));
+    }
+  }
+
   function seedFromIds(ids) {
     const conn = db();
     const now = new Date().toISOString();
@@ -372,6 +404,7 @@ function createFollowGraphRepo(dbFactory = getDb) {
         labels.set(id, cur);
       }
     }
+    fillLabelsFromUsers(labels);
 
     const degree = new Map();
     const bump = (id) => degree.set(id, (degree.get(id) || 0) + 1);

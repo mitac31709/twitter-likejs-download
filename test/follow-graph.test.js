@@ -182,6 +182,30 @@ describe('follow graph repo', () => {
     assert.match(bob.profile_image_url, /bob_normal/);
   });
 
+  it('fills missing names and profile images from users', () => {
+    repo.seedFromFollowing();
+    repo.markInProgress('111', { reset: true });
+    repo.addFollowers('111', [{ accountId: '222' }]);
+    repo.markDone('111');
+    db.prepare(
+      `INSERT INTO users (username, name, author_id, profile_image_url, tweet_count, with_media, updated_at)
+       VALUES (?, ?, ?, ?, 1, 0, '2024-01-01')`
+    ).run('alice', 'Alice', '111', 'https://pbs.twimg.com/profile_images/111/alice_normal.jpg');
+    db.prepare(
+      `INSERT INTO users (username, name, author_id, profile_image_url, tweet_count, with_media, updated_at)
+       VALUES (?, ?, ?, ?, 1, 0, '2024-01-01')`
+    ).run('bob', 'Bob', '222', 'https://pbs.twimg.com/profile_images/222/bob_normal.jpg');
+    const net = repo.network({ mutual: false, limit: 50 });
+    const alice = net.nodes.find((n) => n.id === '111');
+    const bob = net.nodes.find((n) => n.id === '222');
+    assert.equal(alice.username, 'alice');
+    assert.equal(alice.name, 'Alice');
+    assert.match(alice.profile_image_url, /alice_normal/);
+    assert.equal(bob.username, 'bob');
+    assert.equal(bob.name, 'Bob');
+    assert.match(bob.profile_image_url, /bob_normal/);
+  });
+
   it('resumes in_progress before pending', () => {
     repo.seedFromFollowing();
     repo.markInProgress('222');
