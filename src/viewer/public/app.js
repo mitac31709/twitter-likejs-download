@@ -1147,7 +1147,7 @@ function mountNetworkGraph(data) {
 
   const nodes = data.nodes.map((n, i) => {
     const ang = (i / Math.max(data.nodes.length, 1)) * Math.PI * 2;
-    const r = 48 + (i % 14) * 10;
+    const r = 140 + Math.sqrt(Math.max(data.nodes.length, 1)) * 22 + (i % 11) * 14;
     return { ...n, x: Math.cos(ang) * r, y: Math.sin(ang) * r, vx: 0, vy: 0, fx: null, fy: null, el: null };
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -1243,7 +1243,7 @@ function mountNetworkGraph(data) {
       const sx = width / 2 + cam.x + n.x * cam.k;
       const sy = height / 2 + cam.y + n.y * cam.k;
       el.style.setProperty('--node-size', `${size}px`);
-      el.style.transform = `translate(${sx}px, ${sy}px)`;
+      el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
       el.classList.toggle('is-hover', n === hover || n === dragNode);
       el.classList.toggle('is-label', !!(showAllLabels || n.degree >= 4 || n === hover || n === dragNode));
     }
@@ -1313,6 +1313,7 @@ function mountNetworkGraph(data) {
     } catch {
       /* ignore */
     }
+    ev.preventDefault();
   }
 
   function onPointerMove(ev) {
@@ -1335,7 +1336,7 @@ function mountNetworkGraph(data) {
       return;
     }
     hover = nodeFromEvent(ev) || hit(w.x, w.y);
-    wrap.style.cursor = hover ? 'pointer' : 'grab';
+    wrap.style.cursor = hover ? 'grab' : 'grab';
     showTip(hover, w.sx, w.sy);
     draw();
   }
@@ -1368,72 +1369,78 @@ function mountNetworkGraph(data) {
 
   function tick() {
     if (!running) return;
-    if (alpha > 0.018 && !dragNode) {
-      alpha *= 0.986;
-      const n = nodes.length;
-      for (let i = 0; i < n; i++) {
-        const a = nodes[i];
-        for (let j = i + 1; j < n; j++) {
-          const b = nodes[j];
-          let dx = a.x - b.x;
-          let dy = a.y - b.y;
-          const dist2 = dx * dx + dy * dy || 0.01;
-          const dist = Math.sqrt(dist2);
-          const f = (1100 * alpha) / dist2;
-          dx /= dist;
-          dy /= dist;
-          if (a.fx == null) {
-            a.vx += dx * f;
-            a.vy += dy * f;
-          }
-          if (b.fx == null) {
-            b.vx -= dx * f;
-            b.vy -= dy * f;
-          }
-        }
-      }
-      for (const l of links) {
-        const a = l.source;
-        const b = l.target;
-        let dx = b.x - a.x;
-        let dy = b.y - a.y;
-        const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
-        const k = (dist - (l.mutual ? 118 : 150)) * 0.012 * alpha;
-        dx = (dx / dist) * k;
-        dy = (dy / dist) * k;
+    alpha = dragNode ? Math.max(alpha, 0.22) : Math.max(0.12, alpha * 0.992);
+    const n = nodes.length;
+    const charge = 2800 + Math.min(2200, n * 8);
+    const restMutual = 210 + Math.sqrt(n) * 6;
+    const restDirected = 280 + Math.sqrt(n) * 8;
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = nodes[j];
+        let dx = a.x - b.x;
+        let dy = a.y - b.y;
+        const dist2 = dx * dx + dy * dy || 0.01;
+        const dist = Math.sqrt(dist2);
+        const f = (charge * alpha) / dist2;
+        dx /= dist;
+        dy /= dist;
         if (a.fx == null) {
-          a.vx += dx;
-          a.vy += dy;
+          a.vx += dx * f;
+          a.vy += dy * f;
         }
         if (b.fx == null) {
-          b.vx -= dx;
-          b.vy -= dy;
+          b.vx -= dx * f;
+          b.vy -= dy * f;
         }
       }
-      for (const node of nodes) {
-        if (node.fx != null) {
-          node.x = node.fx;
-          node.y = node.fy;
-          node.vx = 0;
-          node.vy = 0;
-          continue;
-        }
-        node.vx += -node.x * 0.004 * alpha;
-        node.vy += -node.y * 0.004 * alpha;
-        node.vx *= 0.72;
-        node.vy *= 0.72;
-        node.x += node.vx;
-        node.y += node.vy;
+    }
+    for (const l of links) {
+      const a = l.source;
+      const b = l.target;
+      let dx = b.x - a.x;
+      let dy = b.y - a.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
+      const k = (dist - (l.mutual ? restMutual : restDirected)) * 0.0035 * alpha;
+      dx = (dx / dist) * k;
+      dy = (dy / dist) * k;
+      if (a.fx == null) {
+        a.vx += dx;
+        a.vy += dy;
       }
+      if (b.fx == null) {
+        b.vx -= dx;
+        b.vy -= dy;
+      }
+    }
+    for (const node of nodes) {
+      if (node.fx != null) {
+        node.x = node.fx;
+        node.y = node.fy;
+        node.vx = 0;
+        node.vy = 0;
+        continue;
+      }
+      node.vx += -node.x * 0.0012 * alpha;
+      node.vy += -node.y * 0.0012 * alpha;
+      node.vx *= 0.82;
+      node.vy *= 0.82;
+      node.x += node.vx;
+      node.y += node.vy;
     }
     draw();
     raf = requestAnimationFrame(tick);
+  }
+
+  function onDragStart(ev) {
+    ev.preventDefault();
   }
 
   wrap.addEventListener('pointerdown', onPointerDown);
   wrap.addEventListener('pointermove', onPointerMove);
   wrap.addEventListener('pointerup', onPointerUp);
   wrap.addEventListener('pointercancel', onPointerUp);
+  wrap.addEventListener('dragstart', onDragStart);
   wrap.addEventListener('wheel', onWheel, { passive: false });
   const ro = new ResizeObserver(resize);
   ro.observe(wrap);
@@ -1448,6 +1455,7 @@ function mountNetworkGraph(data) {
     wrap.removeEventListener('pointermove', onPointerMove);
     wrap.removeEventListener('pointerup', onPointerUp);
     wrap.removeEventListener('pointercancel', onPointerUp);
+    wrap.removeEventListener('dragstart', onDragStart);
     wrap.removeEventListener('wheel', onWheel);
   };
 }
@@ -1489,7 +1497,7 @@ function avatarHtml(name, username, imageUrl, { size = 'normal', className = 'av
   const initial = String(name || username || '?').slice(0, 1).toUpperCase();
   const src = sizedProfileImage(imageUrl, size);
   const img = src
-    ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+    ? `<img src="${esc(src)}" alt="" draggable="false" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
     : '';
   const inner = `${img}<span class="avatar-fallback">${esc(initial)}</span>`;
   if (openAuthor && username) {
