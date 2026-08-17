@@ -1304,7 +1304,7 @@ function mountNetworkGraph(data) {
   let width = 0;
   let height = 0;
   let dpr = 1;
-  const cam = { x: 0, y: 0, k: Math.max(0.22, Math.min(0.85, 36 / Math.sqrt(Math.max(nodes.length, 1)))) };
+  const cam = { x: 0, y: 0, k: 0.4 };
   let raf = 0;
   let running = true;
   let simulating = true;
@@ -1318,6 +1318,7 @@ function mountNetworkGraph(data) {
   let lastTick = 0;
   let focusAmt = 0;
   let nodesMoved = true;
+  let userCam = false;
 
   const degrees = nodes.map((n) => n.degree || 0);
   const maxDegree = Math.max(1, ...degrees);
@@ -1334,6 +1335,51 @@ function mountNetworkGraph(data) {
   function nodeR(n) {
     const t = Math.log1p(n.degree || 0) / Math.log1p(maxDegree);
     return lerp(7, 32, t) * sizeMul();
+  }
+
+  function graphBounds() {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const n of nodes) {
+      const r = nodeR(n);
+      if (n.x - r < minX) minX = n.x - r;
+      if (n.y - r < minY) minY = n.y - r;
+      if (n.x + r > maxX) maxX = n.x + r;
+      if (n.y + r > maxY) maxY = n.y + r;
+    }
+    if (!Number.isFinite(minX)) return { minX: -80, minY: -80, maxX: 80, maxY: 80 };
+    return { minX, minY, maxX, maxY };
+  }
+
+  function fitScale(margin = 48) {
+    if (width < 16 || height < 16) return cam.k || 0.4;
+    const b = graphBounds();
+    const gw = Math.max(b.maxX - b.minX, 80);
+    const gh = Math.max(b.maxY - b.minY, 80);
+    const kx = (width - margin * 2) / gw;
+    const ky = (height - margin * 2 - 28) / gh;
+    return Math.max(0.012, Math.min(kx, ky));
+  }
+
+  function minZoom() {
+    return Math.min(0.22, fitScale(36) * 0.96);
+  }
+
+  function applyFit(snap) {
+    if (width < 16 || height < 16) return;
+    const b = graphBounds();
+    const gw = Math.max(b.maxX - b.minX, 80);
+    const gh = Math.max(b.maxY - b.minY, 80);
+    const targetK = Math.max(0.012, Math.min(0.9, (width - 96) / gw, (height - 124) / gh));
+    const t = snap ? 1 : 0.22;
+    cam.k += (targetK - cam.k) * t;
+    const tx = -((b.minX + b.maxX) / 2) * cam.k;
+    const ty = -((b.minY + b.maxY) / 2) * cam.k;
+    cam.x += (tx - cam.x) * t;
+    cam.y += (ty - cam.y) * t;
+    nodesMoved = true;
   }
 
   function focusNode() {
@@ -1438,6 +1484,7 @@ function mountNetworkGraph(data) {
     cnv.style.width = `${width}px`;
     cnv.style.height = `${height}px`;
     nodesMoved = true;
+    if (!userCam) applyFit(true);
     draw();
   }
 
@@ -1595,6 +1642,7 @@ function mountNetworkGraph(data) {
       } else if (panning) {
         cam.x += dx;
         cam.y += dy;
+        if (moved > 6) userCam = true;
       }
       hideTip();
       nodesMoved = true;
@@ -1639,8 +1687,9 @@ function mountNetworkGraph(data) {
 
   function onWheel(ev) {
     ev.preventDefault();
+    userCam = true;
     const w = worldFromEvent(ev);
-    const next = Math.min(4, Math.max(0.25, cam.k * (ev.deltaY < 0 ? 1.08 : 1 / 1.08)));
+    const next = Math.min(4, Math.max(minZoom(), cam.k * (ev.deltaY < 0 ? 1.08 : 1 / 1.08)));
     cam.x = w.sx - width / 2 - w.x * next;
     cam.y = w.sy - height / 2 - w.y * next;
     cam.k = next;
@@ -1750,6 +1799,7 @@ function mountNetworkGraph(data) {
       node.y += node.vy;
     }
     }
+    if (simulating && !userCam && !dragNode && !panning) applyFit(false);
     stepHighlights(dt);
     draw();
     if (simulating || highlightsBusy()) raf = requestAnimationFrame(tick);
