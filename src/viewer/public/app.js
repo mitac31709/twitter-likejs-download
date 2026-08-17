@@ -71,6 +71,8 @@ const state = {
   sqlResult: null,
   sqlError: '',
   stats: null,
+  dashboard: null,
+  dashboardRange: 'all',
   authors: [],
   networkStop: null,
   lightbox: { items: [], index: 0 },
@@ -311,7 +313,7 @@ function renderAuthors() {
 
 async function loadMore() {
   if (state.loading || state.done) return;
-  if (state.view === 'db' || state.view === 'network') return;
+  if (state.view === 'db' || state.view === 'network' || state.view === 'dashboard') return;
   const token = state.loadToken;
   state.loading = true;
   const isFirstPage = state.offset === 0;
@@ -390,6 +392,462 @@ async function loadNetwork() {
     document.body.classList.remove('is-busy');
     canvas.setAttribute('aria-busy', 'false');
     $('result-count')?.classList.remove('is-busy');
+  }
+}
+
+function fmtShortDate(s) {
+  if (!s) return '';
+  const d = new Date(s.includes('T') ? s : `${s}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return String(s);
+  return new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
+}
+
+function fmtMonthLabel(ym) {
+  if (!ym) return '';
+  const [y, m] = String(ym).split('-');
+  if (!y || !m) return ym;
+  return `${y}年${Number(m)}月`;
+}
+
+function fmtPct(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '';
+  return `${v % 1 === 0 ? v : v.toFixed(1)}%`;
+}
+
+function dashboardPersonality(d) {
+  const cards = [];
+  const h = d.highlights || {};
+  if (h.peak_hour != null && (h.peak_hour.hour >= 22 || h.peak_hour.hour <= 5)) {
+    cards.push({
+      title: 'ナイトオウル',
+      text: `UTC ${h.peak_hour.hour}時台にいいねが集中しています。`,
+      tone: 'purple',
+    });
+  } else if (h.peak_hour != null && h.peak_hour.hour >= 6 && h.peak_hour.hour <= 11) {
+    cards.push({
+      title: 'モーニング派',
+      text: `UTC ${h.peak_hour.hour}時台が最も活発です。`,
+      tone: 'orange',
+    });
+  }
+  if ((h.weekend_pct || 0) >= 32) {
+    cards.push({
+      title: '週末好き',
+      text: `土日のいいねが全体の ${fmtPct(h.weekend_pct)} を占めます。`,
+      tone: 'pink',
+    });
+  }
+  if (d.with_media_pct >= 55) {
+    cards.push({
+      title: 'ビジュアル派',
+      text: `メディア付きツイートが ${fmtPct(d.with_media_pct)} です。`,
+      tone: 'blue',
+    });
+  }
+  if (d.unique_authors && d.total_likes && d.unique_authors / d.total_likes >= 0.25) {
+    cards.push({
+      title: '探索型',
+      text: `${Number(d.unique_authors).toLocaleString()} アカウントに広くいいねしています。`,
+      tone: 'teal',
+    });
+  }
+  if (d.daily_average >= 10) {
+    cards.push({
+      title: 'ヘビーユーザー',
+      text: `1日平均 ${d.daily_average} 件のペースです。`,
+      tone: 'red',
+    });
+  }
+  if (!cards.length) {
+    cards.push({
+      title: 'バランス型',
+      text: '特定の偏りなく、幅広くいいねしています。',
+      tone: 'green',
+    });
+  }
+  return cards.slice(0, 3);
+}
+
+function filterDashboardSeries(d, range) {
+  const monthly = d.monthly || [];
+  if (!monthly.length || range === 'all') return monthly;
+  const last = monthly[monthly.length - 1].month;
+  const [ly, lm] = last.split('-').map(Number);
+  let monthsBack = 12;
+  if (range === '30d') monthsBack = 1;
+  else if (range === '90d') monthsBack = 3;
+  else if (range === '1y') monthsBack = 12;
+  const cutoff = ly * 12 + lm - monthsBack;
+  return monthly.filter((row) => {
+    const [y, m] = row.month.split('-').map(Number);
+    return y * 12 + m >= cutoff;
+  });
+}
+
+function dashboardSeriesStats(series) {
+  if (!series.length) return { total: 0, avg: 0, peak: 0, trend: null };
+  const total = series.reduce((s, r) => s + r.c, 0);
+  const avg = Math.round(total / series.length);
+  const peak = Math.max(...series.map((r) => r.c));
+  let trend = null;
+  if (series.length >= 4) {
+    const half = Math.floor(series.length / 2);
+    const early = series.slice(0, half).reduce((s, r) => s + r.c, 0) / half;
+    const late = series.slice(half).reduce((s, r) => s + r.c, 0) / (series.length - half);
+    if (early > 0) trend = Math.round(((late - early) / early) * 1000) / 10;
+  }
+  return { total, avg, peak, trend };
+}
+
+function drawDashboardChart(svg, series, { width = 800, height = 280 } = {}) {
+  if (!svg) return;
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  if (!series.length) {
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t.setAttribute('x', '50%');
+    t.setAttribute('y', '50%');
+    t.setAttribute('text-anchor', 'middle');
+    t.setAttribute('class', 'dash-chart-empty');
+    t.textContent = 'データがありません';
+    svg.appendChild(t);
+    return;
+  }
+
+  const pad = { l: 48, r: 16, t: 16, b: 36 };
+  const w = width - pad.l - pad.r;
+  const h = height - pad.t - pad.b;
+  const maxY = Math.max(1, ...series.map((r) => r.c));
+  const step = w / Math.max(series.length - 1, 1);
+
+  const grid = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  grid.setAttribute('class', 'dash-chart-grid');
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + (h * i) / 4;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', String(pad.l));
+    line.setAttribute('x2', String(pad.l + w));
+    line.setAttribute('y1', String(y));
+    line.setAttribute('y2', String(y));
+    grid.appendChild(line);
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', String(pad.l - 8));
+    label.setAttribute('y', String(y + 4));
+    label.setAttribute('text-anchor', 'end');
+    label.setAttribute('class', 'dash-chart-axis');
+    label.textContent = Math.round(maxY * (1 - i / 4)).toLocaleString();
+    grid.appendChild(label);
+  }
+  svg.appendChild(grid);
+
+  const points = series.map((row, i) => {
+    const x = pad.l + step * i;
+    const y = pad.t + h - (row.c / maxY) * h;
+    return { x, y, row };
+  });
+
+  const area = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  const linePath = points.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
+  const areaPath = `${linePath} L${points[points.length - 1].x},${pad.t + h} L${points[0].x},${pad.t + h} Z`;
+  area.setAttribute('d', areaPath);
+  area.setAttribute('class', 'dash-chart-area');
+  svg.appendChild(area);
+
+  const stroke = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  stroke.setAttribute('d', linePath);
+  stroke.setAttribute('class', 'dash-chart-line');
+  svg.appendChild(stroke);
+
+  const ticks = new Set([0, Math.floor((series.length - 1) / 2), series.length - 1]);
+  for (const idx of ticks) {
+    const p = points[idx];
+    if (!p) continue;
+    const tick = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    tick.setAttribute('x', String(p.x));
+    tick.setAttribute('y', String(height - 8));
+    tick.setAttribute('text-anchor', 'middle');
+    tick.setAttribute('class', 'dash-chart-axis');
+    tick.textContent = fmtMonthLabel(p.row.month);
+    svg.appendChild(tick);
+  }
+
+  const tip = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  tip.setAttribute('class', 'dash-chart-tip');
+  tip.setAttribute('opacity', '0');
+  const tipBg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  tipBg.setAttribute('rx', '6');
+  tipBg.setAttribute('class', 'dash-chart-tip-bg');
+  const tipText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  tipText.setAttribute('class', 'dash-chart-tip-text');
+  tip.appendChild(tipBg);
+  tip.appendChild(tipText);
+  svg.appendChild(tip);
+
+  for (const p of points) {
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('cx', String(p.x));
+    dot.setAttribute('cy', String(p.y));
+    dot.setAttribute('r', '5');
+    dot.setAttribute('class', 'dash-chart-dot');
+    dot.addEventListener('mouseenter', () => {
+      const label = `${fmtMonthLabel(p.row.month)} · ${Number(p.row.c).toLocaleString()} 件`;
+      tipText.textContent = label;
+      const bbox = tipText.getBBox();
+      tipBg.setAttribute('x', String(p.x - bbox.width / 2 - 8));
+      tipBg.setAttribute('y', String(p.y - bbox.height - 18));
+      tipBg.setAttribute('width', String(bbox.width + 16));
+      tipBg.setAttribute('height', String(bbox.height + 10));
+      tipText.setAttribute('x', String(p.x));
+      tipText.setAttribute('y', String(p.y - 10));
+      tip.setAttribute('opacity', '1');
+    });
+    dot.addEventListener('mouseleave', () => tip.setAttribute('opacity', '0'));
+    svg.appendChild(dot);
+  }
+}
+
+function drawBarChart(svg, rows, { width = 400, height = 160, labelKey = 'label', valueKey = 'count' } = {}) {
+  if (!svg) return;
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  if (!rows.length) return;
+  const pad = { l: 8, r: 8, t: 8, b: 28 };
+  const w = width - pad.l - pad.r;
+  const h = height - pad.t - pad.b;
+  const max = Math.max(1, ...rows.map((r) => r[valueKey]));
+  const barW = w / rows.length - 6;
+  rows.forEach((row, i) => {
+    const bh = (row[valueKey] / max) * h;
+    const x = pad.l + i * (barW + 6);
+    const y = pad.t + h - bh;
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rect.setAttribute('x', String(x));
+    rect.setAttribute('y', String(y));
+    rect.setAttribute('width', String(barW));
+    rect.setAttribute('height', String(Math.max(bh, 2)));
+    rect.setAttribute('rx', '4');
+    rect.setAttribute('class', 'dash-bar');
+    svg.appendChild(rect);
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', String(x + barW / 2));
+    label.setAttribute('y', String(height - 6));
+    label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('class', 'dash-chart-axis');
+    label.textContent = row[labelKey];
+    svg.appendChild(label);
+  });
+}
+
+function bindDashboardCharts() {
+  const d = state.dashboard;
+  if (!d) return;
+  const series = filterDashboardSeries(d, state.dashboardRange);
+  const stats = dashboardSeriesStats(series);
+  const main = canvas.querySelector('#dash-main-chart');
+  const weekday = canvas.querySelector('#dash-weekday-chart');
+  const hour = canvas.querySelector('#dash-hour-chart');
+  if (main) {
+    const wrap = main.closest('.dash-chart-wrap');
+    const w = wrap ? wrap.clientWidth : 800;
+    main.setAttribute('viewBox', `0 0 ${w} 280`);
+    drawDashboardChart(main, series, { width: w, height: 280 });
+  }
+  if (weekday) drawBarChart(weekday, d.by_weekday || [], { width: 320, height: 140, labelKey: 'label' });
+  if (hour) {
+    const hours = Array.from({ length: 24 }, (_, hour) => {
+      const hit = (d.by_hour || []).find((r) => r.hour === hour);
+      return { label: String(hour), count: hit ? hit.c : 0 };
+    });
+    drawBarChart(hour, hours, { width: 480, height: 140, labelKey: 'label' });
+  }
+  for (const el of canvas.querySelectorAll('[data-dash-stat]')) {
+    const key = el.getAttribute('data-dash-stat');
+    if (key === 'total') el.textContent = Number(stats.total).toLocaleString();
+    else if (key === 'avg') el.textContent = Number(stats.avg).toLocaleString();
+    else if (key === 'peak') el.textContent = Number(stats.peak).toLocaleString();
+    else if (key === 'trend') {
+      if (stats.trend == null) el.textContent = '—';
+      else {
+        el.textContent = `${stats.trend >= 0 ? '+' : ''}${stats.trend}%`;
+        el.classList.toggle('is-up', stats.trend >= 0);
+        el.classList.toggle('is-down', stats.trend < 0);
+      }
+    } else if (key === 'range') {
+      const start = series[0] ? fmtMonthLabel(series[0].month) : '—';
+      const end = series.length ? fmtMonthLabel(series[series.length - 1].month) : '—';
+      el.textContent = `${start} – ${end}`;
+    } else if (key === 'months') el.textContent = `${series.length} ヶ月`;
+  }
+}
+
+function renderDashboard() {
+  const d = state.dashboard;
+  if (!d) return;
+  canvas.classList.remove('is-network');
+  const series = filterDashboardSeries(d, state.dashboardRange);
+  const stats = dashboardSeriesStats(series);
+  const h = d.highlights || {};
+  const personalities = dashboardPersonality(d);
+  const mediaHtml = (d.media_types || [])
+    .slice(0, 6)
+    .map(
+      (m) =>
+        `<div class="dash-media-row"><span>${esc(m.media_type || 'unknown')}</span><b>${Number(m.c).toLocaleString()}</b></div>`
+    )
+    .join('');
+  const topAuthorsHtml = (d.top_authors || [])
+    .slice(0, 8)
+    .map(
+      (a, i) => `<button type="button" class="dash-author-row" data-author="${esc(a.username)}">
+        <span class="dash-author-rank">${i + 1}</span>
+        <span class="dash-author-name">@${esc(a.username)}</span>
+        <span class="dash-author-count">${Number(a.c).toLocaleString()}</span>
+      </button>`
+    )
+    .join('');
+  const funFacts = [
+    h.longest_streak_days
+      ? { label: '最長連続', value: `${h.longest_streak_days} 日`, sub: '連続していいねした日数' }
+      : null,
+    h.busiest_day
+      ? { label: '最多の日', value: `${Number(h.busiest_day.count).toLocaleString()} 件`, sub: fmtShortDate(h.busiest_day.date) }
+      : null,
+    h.favorite_weekday
+      ? { label: '曜日の傾向', value: `${h.favorite_weekday.label}曜`, sub: `全体の ${fmtPct(h.favorite_weekday.pct)}` }
+      : null,
+    h.peak_month
+      ? { label: 'ピーク月', value: `${Number(h.peak_month.count).toLocaleString()} 件`, sub: fmtMonthLabel(h.peak_month.month) }
+      : null,
+    h.top_author
+      ? {
+          label: '最多アカウント',
+          value: `@${h.top_author.username}`,
+          sub: `${Number(h.top_author.count).toLocaleString()} 件`,
+          author: h.top_author.username,
+        }
+      : null,
+    d.following_likes != null
+      ? {
+          label: 'フォロー中',
+          value: `${Number(d.following_likes).toLocaleString()} 件`,
+          sub: `全体の ${fmtPct((d.following_likes / Math.max(d.total_likes, 1)) * 100)}`,
+        }
+      : null,
+  ].filter(Boolean);
+
+  setAppStatus(`${Number(d.total_likes).toLocaleString()} 件のいいね · ${Number(d.days_span).toLocaleString()} 日間`);
+
+  canvas.innerHTML = `<div class="dashboard">
+    <header class="dash-hero">
+      <div>
+        <p class="dash-kicker">いいねアーカイブ</p>
+        <h1 class="dash-title">ダッシュボード</h1>
+        <p class="dash-lead">Snowflake ID から推定した投稿時期に基づく、全体の推移と傾向です。</p>
+      </div>
+      <div class="dash-hero-stat">
+        <b>${Number(d.total_likes).toLocaleString()}</b>
+        <span>件を分析</span>
+      </div>
+    </header>
+
+    <section class="dash-cards">
+      <article class="dash-card tone-a"><p>総いいね数</p><b>${Number(d.total_likes).toLocaleString()}</b><small>${Number(d.days_span).toLocaleString()} 日間</small></article>
+      <article class="dash-card tone-b"><p>1日平均</p><b>${d.daily_average}</b><small>件 / 日</small></article>
+      <article class="dash-card tone-c"><p>ユニークアカウント</p><b>${Number(d.unique_authors).toLocaleString()}</b><small>投稿者数</small></article>
+      <article class="dash-card tone-d"><p>期間</p><b>${fmtShortDate(d.first_date)}</b><small>〜 ${fmtShortDate(d.last_date)}</small></article>
+    </section>
+
+    <section class="dash-panel">
+      <div class="dash-panel-head">
+        <div>
+          <h2>月別推移</h2>
+          <p>いいねしたツイートの投稿時期（月単位）</p>
+        </div>
+        <div class="dash-range" role="group" aria-label="表示期間">
+          ${['30d', '90d', '1y', 'all']
+            .map(
+              (r) =>
+                `<button type="button" class="dash-range-btn${state.dashboardRange === r ? ' is-active' : ''}" data-dash-range="${r}">${
+                  r === '30d' ? '30日' : r === '90d' ? '90日' : r === '1y' ? '1年' : '全期間'
+                }</button>`
+            )
+            .join('')}
+        </div>
+      </div>
+      <div class="dash-mini-stats">
+        <div><span>合計</span><b data-dash-stat="total">${Number(stats.total).toLocaleString()}</b></div>
+        <div><span>月平均</span><b data-dash-stat="avg">${Number(stats.avg).toLocaleString()}</b></div>
+        <div><span>ピーク</span><b data-dash-stat="peak">${Number(stats.peak).toLocaleString()}</b></div>
+        <div><span>前半→後半</span><b data-dash-stat="trend">${stats.trend == null ? '—' : `${stats.trend >= 0 ? '+' : ''}${stats.trend}%`}</b></div>
+      </div>
+      <div class="dash-chart-meta">
+        <span data-dash-stat="range">${series[0] ? fmtMonthLabel(series[0].month) : '—'} – ${series.length ? fmtMonthLabel(series[series.length - 1].month) : '—'}</span>
+        <span data-dash-stat="months">${series.length} ヶ月</span>
+      </div>
+      <div class="dash-chart-wrap"><svg id="dash-main-chart" class="dash-chart" role="img" aria-label="月別いいね数の推移"></svg></div>
+    </section>
+
+    <section class="dash-split">
+      <div class="dash-panel">
+        <div class="dash-panel-head"><div><h2>傾向</h2><p>あなたのいいねのクセ</p></div></div>
+        <div class="dash-personality">${personalities
+          .map((c) => `<article class="dash-persona tone-${esc(c.tone)}"><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></article>`)
+          .join('')}</div>
+      </div>
+      <div class="dash-panel">
+        <div class="dash-panel-head"><div><h2>ハイライト</h2><p>記録的な数字</p></div></div>
+        <div class="dash-facts">${funFacts
+          .map(
+            (f) =>
+              `<article class="dash-fact">${f.author ? `<button type="button" class="dash-fact-btn" data-author="${esc(f.author)}">` : '<div class="dash-fact-inner">'}<span>${esc(f.label)}</span><b>${esc(f.value)}</b><small>${esc(f.sub)}</small>${f.author ? '</button>' : '</div>'}</article>`
+          )
+          .join('')}</div>
+      </div>
+    </section>
+
+    <section class="dash-split">
+      <div class="dash-panel">
+        <div class="dash-panel-head"><div><h2>曜日</h2><p>UTC 基準</p></div></div>
+        <div class="dash-chart-wrap is-compact"><svg id="dash-weekday-chart" class="dash-chart" role="img" aria-label="曜日別"></svg></div>
+      </div>
+      <div class="dash-panel">
+        <div class="dash-panel-head"><div><h2>時間帯</h2><p>UTC 基準 · 0–23時</p></div></div>
+        <div class="dash-chart-wrap is-compact"><svg id="dash-hour-chart" class="dash-chart" role="img" aria-label="時間帯別"></svg></div>
+      </div>
+    </section>
+
+    <section class="dash-split">
+      <div class="dash-panel">
+        <div class="dash-panel-head"><div><h2>メディア内訳</h2><p>${fmtPct(d.with_media_pct)} がメディア付き</p></div></div>
+        <div class="dash-media">${mediaHtml || '<div class="muted">データなし</div>'}</div>
+      </div>
+      <div class="dash-panel">
+        <div class="dash-panel-head"><div><h2>トップアカウント</h2><p>いいね数順</p></div></div>
+        <div class="dash-authors">${topAuthorsHtml || '<div class="muted">データなし</div>'}</div>
+      </div>
+    </section>
+  </div>`;
+
+  bindDashboardCharts();
+  for (const btn of canvas.querySelectorAll('[data-dash-range]')) {
+    btn.addEventListener('click', () => {
+      state.dashboardRange = btn.getAttribute('data-dash-range') || 'all';
+      for (const b of canvas.querySelectorAll('[data-dash-range]')) {
+        b.classList.toggle('is-active', b === btn);
+      }
+      bindDashboardCharts();
+    });
+  }
+}
+
+async function loadDashboard() {
+  setAppStatus('読み込み中…', { busy: true });
+  canvas.innerHTML = '<div class="empty is-loading">読み込み中…</div>';
+  try {
+    state.dashboard = await api('/api/dashboard');
+    renderDashboard();
+  } catch (err) {
+    canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+    setAppStatus('読み込みに失敗しました');
   }
 }
 
@@ -1208,10 +1666,12 @@ function updateFilterVisibility() {
   const isFeedish = state.view === 'feed' || state.view === 'gallery' || state.view === 'author';
   const isAuthors = state.view === 'authors';
   const isNetwork = state.view === 'network';
-  $('filters-feed').classList.toggle('is-hidden', !(isFeedish || isAuthors));
+  const isDashboard = state.view === 'dashboard';
+  $('filters-feed').classList.toggle('is-hidden', !(isFeedish || isAuthors) || isDashboard);
   $('filters-feed').classList.toggle('is-authors-mode', isAuthors);
   $('filters-errors').classList.toggle('is-hidden', state.view !== 'errors');
   $('filters-network').classList.toggle('is-hidden', !isNetwork);
+  $('toolbar-filters').classList.toggle('is-hidden', isDashboard);
   $('gallery-size-wrap').classList.toggle(
     'is-hidden',
     state.view !== 'gallery' && !(state.view === 'author' && state.authorTab === 'media')
@@ -1239,6 +1699,8 @@ function setView(view, { keepAuthor = false } = {}) {
     if (location.hash !== '#authors') history.pushState({ view: 'authors' }, '', '#authors');
   } else if (view === 'network') {
     if (location.hash !== '#network') history.pushState({ view: 'network' }, '', '#network');
+  } else if (view === 'dashboard') {
+    if (location.hash !== '#dashboard') history.pushState({ view: 'dashboard' }, '', '#dashboard');
   } else if (view !== 'author' && location.hash) {
     history.pushState({ view }, '', location.pathname + location.search);
   }
@@ -1249,6 +1711,8 @@ function setView(view, { keepAuthor = false } = {}) {
   } else if (view === 'network') {
     showListLoading();
     loadNetwork();
+  } else if (view === 'dashboard') {
+    loadDashboard();
   } else {
     showListLoading();
     loadMore();
@@ -1688,7 +2152,8 @@ function bind() {
       resetList();
       showListLoading();
       loadNetwork();
-    } else if (state.view === 'author') {
+    } else if (state.view === 'dashboard') loadDashboard();
+    else if (state.view === 'author') {
       resetList({ keepProfile: true });
       showListLoading({ keepProfile: true });
       loadMore();
@@ -1819,6 +2284,7 @@ function bind() {
     if (!lightbox.open && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
       if (e.key === 'g') setView('gallery');
       if (e.key === 'f') setView('feed');
+      if (e.key === 'h') setView('dashboard');
       if (e.key === 'p') setView('authors');
       if (e.key === 'n') setView('network');
       if (e.key === 'e') setView('errors');
@@ -1829,6 +2295,7 @@ function bind() {
     if (!applyLocation()) setView('feed');
   });
   window.addEventListener('resize', () => {
+    if (state.view === 'dashboard' && state.dashboard) bindDashboardCharts();
     if (!isNarrow()) {
       setRailOpen(false);
       setFiltersOpen(false);
@@ -1887,6 +2354,10 @@ function applyLocation() {
   }
   if (h === 'network') {
     if (state.view !== 'network') setView('network');
+    return true;
+  }
+  if (h === 'dashboard') {
+    if (state.view !== 'dashboard') setView('dashboard');
     return true;
   }
   return false;

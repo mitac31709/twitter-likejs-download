@@ -1002,6 +1002,207 @@ function createViewerQueries(db) {
     };
   }
 
+  const TWITTER_EPOCH_MS = 1288834974657;
+  const LIKE_MS = `((CAST(lt.tweet_id AS INTEGER) >> 22) + ${TWITTER_EPOCH_MS})`;
+  const LIKE_DAY = `date(datetime(${LIKE_MS} / 1000, 'unixepoch'))`;
+  const LIKE_MONTH = `strftime('%Y-%m', datetime(${LIKE_MS} / 1000, 'unixepoch'))`;
+  const LIKE_HOUR = `CAST(strftime('%H', datetime(${LIKE_MS} / 1000, 'unixepoch')) AS INTEGER)`;
+  const LIKE_DOW = `CAST(strftime('%w', datetime(${LIKE_MS} / 1000, 'unixepoch')) AS INTEGER)`;
+
+  function longestDailyStreak(dailyRows) {
+    if (!dailyRows.length) return 0;
+    const dates = dailyRows.map((r) => r.d).sort();
+    let max = 1;
+    let cur = 1;
+    for (let i = 1; i < dates.length; i++) {
+      const prev = Date.parse(`${dates[i - 1]}T00:00:00Z`);
+      const curr = Date.parse(`${dates[i]}T00:00:00Z`);
+      const diff = Math.round((curr - prev) / 86_400_000);
+      if (diff === 1) cur += 1;
+      else cur = 1;
+      if (cur > max) max = cur;
+    }
+    return max;
+  }
+
+  function getDashboard() {
+    const total = db.prepare('SELECT COUNT(*) AS c FROM liked_tweets').get().c;
+    if (!total) {
+      return {
+        total_likes: 0,
+        days_span: 0,
+        daily_average: 0,
+        unique_authors: 0,
+        with_media: 0,
+        with_media_pct: 0,
+        first_date: null,
+        last_date: null,
+        monthly: [],
+        daily: [],
+        by_weekday: [],
+        by_hour: [],
+        highlights: {},
+        top_authors: [],
+        media_types: stmtMediaTypes.all(),
+        following_likes: null,
+      };
+    }
+
+    const bounds = db
+      .prepare(
+        `SELECT MIN(${LIKE_DAY}) AS first_date, MAX(${LIKE_DAY}) AS last_date FROM liked_tweets lt`
+      )
+      .get();
+    const firstMs = Date.parse(`${bounds.first_date}T00:00:00Z`);
+    const lastMs = Date.parse(`${bounds.last_date}T00:00:00Z`);
+    const daysSpan = Math.max(1, Math.round((lastMs - firstMs) / 86_400_000) + 1);
+    const dailyAverage = Math.round((total / daysSpan) * 10) / 10;
+
+    const uniqueAuthors = db
+      .prepare(
+        `SELECT COUNT(DISTINCT t.author_username) AS c
+         FROM liked_tweets lt
+         LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id
+         WHERE t.author_username IS NOT NULL AND trim(t.author_username) != ''`
+      )
+      .get().c;
+
+    const mediaRow = db
+      .prepare(
+        `SELECT SUM(CASE WHEN t.has_media = 1 THEN 1 ELSE 0 END) AS with_media
+         FROM liked_tweets lt
+         LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id`
+      )
+      .get();
+    const withMedia = mediaRow.with_media || 0;
+    const withMediaPct = Math.round((withMedia / total) * 1000) / 10;
+
+    const monthly = db
+      .prepare(
+        `SELECT ${LIKE_MONTH} AS month, COUNT(*) AS c
+         FROM liked_tweets lt
+         GROUP BY month
+         ORDER BY month ASC`
+      )
+      .all();
+
+    const daily = db
+      .prepare(
+        `SELECT ${LIKE_DAY} AS d, COUNT(*) AS c
+         FROM liked_tweets lt
+         GROUP BY d
+         ORDER BY d ASC`
+      )
+      .all();
+
+    const byWeekdayRaw = db
+      .prepare(
+        `SELECT ${LIKE_DOW} AS dow, COUNT(*) AS c
+         FROM liked_tweets lt
+         GROUP BY dow
+         ORDER BY dow ASC`
+      )
+      .all();
+    const weekdayMap = new Map(byWeekdayRaw.map((r) => [r.dow, r.c]));
+    const byWeekday = Array.from({ length: 7 }, (_, dow) => ({
+      dow,
+      c: weekdayMap.get(dow) || 0,
+    }));
+
+    const byHour = db
+      .prepare(
+        `SELECT ${LIKE_HOUR} AS hour, COUNT(*) AS c
+         FROM liked_tweets lt
+         GROUP BY hour
+         ORDER BY hour ASC`
+      )
+      .all();
+
+    const topAuthors = db
+      .prepare(
+        `SELECT t.author_username AS username, MAX(t.author_name) AS name, COUNT(*) AS c
+         FROM liked_tweets lt
+         INNER JOIN tweets t ON t.tweet_id = lt.tweet_id
+         WHERE t.author_username IS NOT NULL AND trim(t.author_username) != ''
+         GROUP BY t.author_username
+         ORDER BY c DESC, username ASC
+         LIMIT 12`
+      )
+      .all();
+
+    let followingLikes = null;
+    if (followReady) {
+      followingLikes = db
+        .prepare(
+          `SELECT COUNT(*) AS c
+           FROM liked_tweets lt
+           INNER JOIN tweets t ON t.tweet_id = lt.tweet_id
+           INNER JOIN archive_following af ON af.account_id = t.author_id
+           WHERE t.author_id IS NOT NULL`
+        )
+        .get().c;
+    }
+
+    const busiest = daily.reduce((best, row) => (row.c > (best?.c || 0) ? row : best), null);
+    const weekdayLabels = ['日', '月', '火', '水', '木', '金', '土'];
+    const weekdayTotal = byWeekday.reduce((s, r) => s + r.c, 0);
+    const favWeekday = byWeekday.reduce(
+      (best, row) => (row.c > (best?.c || 0) ? row : best),
+      null
+    );
+    const peakMonth = monthly.reduce((best, row) => (row.c > (best?.c || 0) ? row : best), null);
+    const hourPeak = byHour.reduce((best, row) => (row.c > (best?.c || 0) ? row : best), null);
+
+    const weekend = byWeekday
+      .filter((r) => r.dow === 0 || r.dow === 6)
+      .reduce((s, r) => s + r.c, 0);
+    const weekendPct = weekdayTotal ? Math.round((weekend / weekdayTotal) * 1000) / 10 : 0;
+
+    return {
+      total_likes: total,
+      days_span: daysSpan,
+      daily_average: dailyAverage,
+      unique_authors: uniqueAuthors,
+      with_media: withMedia,
+      with_media_pct: withMediaPct,
+      first_date: bounds.first_date,
+      last_date: bounds.last_date,
+      monthly,
+      daily,
+      by_weekday: byWeekday.map((r) => ({
+        dow: r.dow,
+        label: weekdayLabels[r.dow] || String(r.dow),
+        count: r.c,
+        pct: weekdayTotal ? Math.round((r.c / weekdayTotal) * 1000) / 10 : 0,
+      })),
+      by_hour: byHour,
+      highlights: {
+        longest_streak_days: longestDailyStreak(daily),
+        busiest_day: busiest ? { date: busiest.d, count: busiest.c } : null,
+        favorite_weekday: favWeekday
+          ? {
+              dow: favWeekday.dow,
+              label: weekdayLabels[favWeekday.dow] || String(favWeekday.dow),
+              pct: weekdayTotal ? Math.round((favWeekday.c / weekdayTotal) * 1000) / 10 : 0,
+            }
+          : null,
+        peak_month: peakMonth ? { month: peakMonth.month, count: peakMonth.c } : null,
+        peak_hour: hourPeak != null ? { hour: hourPeak.hour, count: hourPeak.c } : null,
+        weekend_pct: weekendPct,
+        top_author: topAuthors[0]
+          ? {
+              username: topAuthors[0].username,
+              name: topAuthors[0].name,
+              count: topAuthors[0].c,
+            }
+          : null,
+      },
+      top_authors: topAuthors,
+      media_types: stmtMediaTypes.all(),
+      following_likes: followingLikes,
+    };
+  }
+
   function getFollowGraphNetwork(opts = {}) {
     if (!tableExists(db, 'follow_graph_targets') || !tableExists(db, 'follow_graph_known_followers')) {
       return {
@@ -1027,6 +1228,7 @@ function createViewerQueries(db) {
 
   return {
     getStats,
+    getDashboard,
     getArchiveMeta,
     listAuthors,
     getAuthor,

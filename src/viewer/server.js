@@ -330,6 +330,11 @@ function createViewerServer(options = {}) {
       return;
     }
 
+    if (req.method === 'GET' && p === '/api/dashboard') {
+      sendJson(res, 200, queries.getDashboard());
+      return;
+    }
+
     if (req.method === 'GET' && p === '/api/authors') {
       sendJson(
         res,

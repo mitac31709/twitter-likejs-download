@@ -97,6 +97,19 @@ describe('viewer queries', () => {
     assert.equal(stats.authors, 2);
   });
 
+  it('builds dashboard aggregates from liked tweets', () => {
+    const dash = queries.getDashboard();
+    assert.equal(dash.total_likes, 3);
+    assert.equal(dash.unique_authors, 2);
+    assert.ok(dash.days_span >= 1);
+    assert.ok(Array.isArray(dash.monthly));
+    assert.ok(dash.monthly.length >= 1);
+    assert.ok(Array.isArray(dash.by_weekday));
+    assert.equal(dash.by_weekday.length, 7);
+    assert.ok(dash.highlights.top_author);
+    assert.equal(dash.highlights.top_author.username, 'alice');
+  });
+
   it('filters tweets by status, author, search, and media', () => {
     assert.equal(queries.listTweets({ status: 'successful' }).items[0].tweet_id, '100');
     assert.equal(queries.listTweets({ status: 'failed' }).items[0].tweet_id, '300');
