@@ -102,6 +102,8 @@ describe('viewer queries', () => {
     assert.equal(dash.total_likes, 3);
     assert.equal(dash.unique_authors, 2);
     assert.equal(dash.timezone, 'Asia/Tokyo');
+    assert.ok(dash.bounds);
+    assert.ok(dash.period);
     assert.ok(dash.days_span >= 1);
     assert.ok(Array.isArray(dash.monthly));
     assert.ok(dash.monthly.length >= 1);
@@ -113,6 +115,14 @@ describe('viewer queries', () => {
     assert.equal(dash.by_hour.length, 24);
     assert.ok(dash.highlights.top_author);
     assert.equal(dash.highlights.top_author.username, 'alice');
+  });
+
+  it('filters dashboard by analysis period', () => {
+    const all = queries.getDashboard();
+    const filtered = queries.getDashboard({ from: '2099-01-01', to: '2099-12-31' });
+    assert.equal(filtered.total_likes, 0);
+    assert.equal(filtered.period.from, '2099-01-01');
+    assert.equal(filtered.bounds.first_date, all.bounds.first_date);
   });
 
   it('filters tweets by status, author, search, and media', () => {

@@ -72,8 +72,11 @@ const state = {
   sqlError: '',
   stats: null,
   dashboard: null,
-  dashboardRange: 'all',
   dashboardGranularity: 'month',
+  dashboardPeriodPreset: 'all',
+  dashboardFrom: '',
+  dashboardTo: '',
+  dashboardBounds: null,
   authors: [],
   networkStop: null,
   lightbox: { items: [], index: 0 },
@@ -452,52 +455,51 @@ function dashboardSourceRows(d, granularity) {
   return (d.monthly || []).map((r) => ({ key: r.month, c: r.c }));
 }
 
-function filterDashboardSeries(d, range, granularity) {
-  const series = dashboardSourceRows(d, granularity);
-  if (!series.length || range === 'all') return series;
+function fmtJstYmd(ms) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(new Date(ms));
+}
 
-  const lastKey = series[series.length - 1].key;
-  if (granularity === 'day') {
-    const cutoff = Date.parse(`${lastKey}T00:00:00+09:00`);
-    let daysBack = 365;
-    if (range === '30d') daysBack = 30;
-    else if (range === '90d') daysBack = 90;
-    else if (range === '1y') daysBack = 365;
-    const min = cutoff - daysBack * 86_400_000;
-    return series.filter((row) => Date.parse(`${row.key}T00:00:00+09:00`) >= min);
+function dashboardPresetDates(preset, bounds) {
+  if (!bounds?.last_date || preset === 'all') return { from: '', to: '' };
+  const to = bounds.last_date;
+  const days = { '30d': 30, '90d': 90, '1y': 365, '3y': 1095 }[preset];
+  if (!days) return { from: '', to: '' };
+  const endMs = Date.parse(`${to}T00:00:00+09:00`);
+  let from = fmtJstYmd(endMs - (days - 1) * 86_400_000);
+  if (bounds.first_date && from < bounds.first_date) from = bounds.first_date;
+  return { from, to };
+}
+
+function dashboardPeriodLabel(d) {
+  if (!d?.first_date && !d?.last_date) return 'データなし';
+  const span = `${fmtShortDate(d.first_date)} 〜 ${fmtShortDate(d.last_date)}`;
+  const p = d.period || {};
+  if (!p.from && !p.to) return `全期間（${span}）`;
+  return span;
+}
+
+function dashboardQueryString() {
+  const qs = {};
+  if (state.dashboardFrom) qs.from = state.dashboardFrom;
+  if (state.dashboardTo) qs.to = state.dashboardTo;
+  return queryString(qs);
+}
+
+function applyDashboardPeriod(preset, { from, to, reload = true } = {}) {
+  state.dashboardPeriodPreset = preset;
+  if (preset === 'custom') {
+    state.dashboardFrom = from || '';
+    state.dashboardTo = to || '';
+  } else if (preset === 'all') {
+    state.dashboardFrom = '';
+    state.dashboardTo = '';
+  } else {
+    const bounds = state.dashboardBounds || state.dashboard?.bounds;
+    const dates = dashboardPresetDates(preset, bounds);
+    state.dashboardFrom = dates.from;
+    state.dashboardTo = dates.to;
   }
-
-  if (granularity === 'month') {
-    const [ly, lm] = lastKey.split('-').map(Number);
-    let monthsBack = 12;
-    if (range === '30d') monthsBack = 1;
-    else if (range === '90d') monthsBack = 3;
-    else if (range === '1y') monthsBack = 12;
-    const cutoff = ly * 12 + lm - monthsBack;
-    return series.filter((row) => {
-      const [y, m] = row.key.split('-').map(Number);
-      return y * 12 + m >= cutoff;
-    });
-  }
-
-  if (granularity === 'week') {
-    let weeksBack = 52;
-    if (range === '30d') weeksBack = 5;
-    else if (range === '90d') weeksBack = 13;
-    else if (range === '1y') weeksBack = 52;
-    return series.slice(Math.max(0, series.length - weeksBack));
-  }
-
-  if (granularity === 'year') {
-    let yearsBack = 10;
-    if (range === '30d') yearsBack = 1;
-    else if (range === '90d') yearsBack = 1;
-    else if (range === '1y') yearsBack = 2;
-    const cutoff = Number(lastKey) - yearsBack + 1;
-    return series.filter((row) => Number(row.key) >= cutoff);
-  }
-
-  return series;
+  if (reload) loadDashboard();
 }
 
 function dashboardSeriesStats(series) {
@@ -761,7 +763,7 @@ function bindDashboardCharts() {
   if (!d) return;
   const g = state.dashboardGranularity;
   const meta = dashboardGranularityMeta(g);
-  const series = filterDashboardSeries(d, state.dashboardRange, g);
+  const series = dashboardSourceRows(d, g);
   const stats = dashboardSeriesStats(series);
   const main = canvas.querySelector('#dash-main-chart');
   const weekday = canvas.querySelector('#dash-weekday-chart');
@@ -814,7 +816,7 @@ function renderDashboard() {
   canvas.classList.remove('is-network');
   const g = state.dashboardGranularity;
   const meta = dashboardGranularityMeta(g);
-  const series = filterDashboardSeries(d, state.dashboardRange, g);
+  const series = dashboardSourceRows(d, g);
   const stats = dashboardSeriesStats(series);
   const h = d.highlights || {};
   const personalities = dashboardPersonality(d);
@@ -843,7 +845,7 @@ function renderDashboard() {
       ? { label: '最多の日', value: `${Number(h.busiest_day.count).toLocaleString()} 件`, sub: fmtShortDate(h.busiest_day.date) }
       : null,
     h.favorite_weekday
-      ? { label: '曜日の傾向', value: `${h.favorite_weekday.label}曜`, sub: `全体の ${fmtPct(h.favorite_weekday.pct)}` }
+      ? { label: '曜日の傾向', value: `${h.favorite_weekday.label}曜`, sub: `期間内の ${fmtPct(h.favorite_weekday.pct)}` }
       : null,
     h.peak_month
       ? { label: 'ピーク月', value: `${Number(h.peak_month.count).toLocaleString()} 件`, sub: fmtMonthLabel(h.peak_month.month) }
@@ -860,12 +862,19 @@ function renderDashboard() {
       ? {
           label: 'フォロー中',
           value: `${Number(d.following_likes).toLocaleString()} 件`,
-          sub: `全体の ${fmtPct((d.following_likes / Math.max(d.total_likes, 1)) * 100)}`,
+          sub: `期間内の ${fmtPct((d.following_likes / Math.max(d.total_likes, 1)) * 100)}`,
         }
       : null,
   ].filter(Boolean);
 
-  setAppStatus(`${Number(d.total_likes).toLocaleString()} 件のいいね · ${Number(d.days_span).toLocaleString()} 日間`);
+  const bounds = d.bounds || state.dashboardBounds || {};
+  const periodLabel = dashboardPeriodLabel(d);
+  const fromVal = state.dashboardFrom || d.period?.from || '';
+  const toVal = state.dashboardTo || d.period?.to || '';
+  const minDate = bounds.first_date || '';
+  const maxDate = bounds.last_date || '';
+
+  setAppStatus(`${Number(d.total_likes).toLocaleString()} 件 · ${periodLabel}`);
 
   canvas.innerHTML = `<div class="dashboard">
     <header class="dash-hero">
@@ -879,6 +888,39 @@ function renderDashboard() {
         <span>件を分析</span>
       </div>
     </header>
+
+    <section class="dash-panel dash-period-panel">
+      <div class="dash-panel-head">
+        <div>
+          <h2>分析期間</h2>
+          <p id="dash-period-label">${esc(periodLabel)}</p>
+        </div>
+      </div>
+      <div class="dash-period-controls">
+        <div class="dash-range" role="group" aria-label="分析期間プリセット">
+          ${['all', '30d', '90d', '1y', '3y']
+            .map(
+              (p) =>
+                `<button type="button" class="dash-range-btn${state.dashboardPeriodPreset === p ? ' is-active' : ''}" data-dash-period="${p}">${
+                  p === 'all' ? '全期間' : p === '30d' ? '30日' : p === '90d' ? '90日' : p === '1y' ? '1年' : '3年'
+                }</button>`
+            )
+            .join('')}
+        </div>
+        <div class="dash-period-custom">
+          <label class="dash-date-field">
+            <span class="visually-hidden">開始日</span>
+            <input type="date" id="dash-from" value="${esc(fromVal)}" min="${esc(minDate)}" max="${esc(maxDate)}" />
+          </label>
+          <span class="dash-period-sep">〜</span>
+          <label class="dash-date-field">
+            <span class="visually-hidden">終了日</span>
+            <input type="date" id="dash-to" value="${esc(toVal)}" min="${esc(minDate)}" max="${esc(maxDate)}" />
+          </label>
+          <button type="button" class="text-btn dash-period-apply" id="dash-period-apply">適用</button>
+        </div>
+      </div>
+    </section>
 
     <section class="dash-cards">
       <article class="dash-card tone-a"><p>総いいね数</p><b>${Number(d.total_likes).toLocaleString()}</b><small>${Number(d.days_span).toLocaleString()} 日間</small></article>
@@ -900,16 +942,6 @@ function renderDashboard() {
                 (gr) =>
                   `<button type="button" class="dash-range-btn${state.dashboardGranularity === gr ? ' is-active' : ''}" data-dash-granularity="${gr}">${
                     gr === 'day' ? '1日' : gr === 'week' ? '1週' : gr === 'month' ? '1月' : '1年'
-                  }</button>`
-              )
-              .join('')}
-          </div>
-          <div class="dash-range" role="group" aria-label="表示期間">
-            ${['30d', '90d', '1y', 'all']
-              .map(
-                (r) =>
-                  `<button type="button" class="dash-range-btn${state.dashboardRange === r ? ' is-active' : ''}" data-dash-range="${r}">${
-                    r === '30d' ? '30日' : r === '90d' ? '90日' : r === '1y' ? '1年' : '全期間'
                   }</button>`
               )
               .join('')}
@@ -971,13 +1003,20 @@ function renderDashboard() {
   </div>`;
 
   bindDashboardCharts();
-  for (const btn of canvas.querySelectorAll('[data-dash-range]')) {
+  for (const btn of canvas.querySelectorAll('[data-dash-period]')) {
     btn.addEventListener('click', () => {
-      state.dashboardRange = btn.getAttribute('data-dash-range') || 'all';
-      for (const b of canvas.querySelectorAll('[data-dash-range]')) {
-        b.classList.toggle('is-active', b === btn);
-      }
-      bindDashboardCharts();
+      applyDashboardPeriod(btn.getAttribute('data-dash-period') || 'all');
+    });
+  }
+  const applyBtn = canvas.querySelector('#dash-period-apply');
+  if (applyBtn) {
+    applyBtn.addEventListener('click', () => {
+      const fromEl = canvas.querySelector('#dash-from');
+      const toEl = canvas.querySelector('#dash-to');
+      applyDashboardPeriod('custom', {
+        from: fromEl ? fromEl.value : '',
+        to: toEl ? toEl.value : '',
+      });
     });
   }
   for (const btn of canvas.querySelectorAll('[data-dash-granularity]')) {
@@ -995,7 +1034,17 @@ async function loadDashboard() {
   setAppStatus('読み込み中…', { busy: true });
   canvas.innerHTML = '<div class="empty is-loading">読み込み中…</div>';
   try {
-    state.dashboard = await api('/api/dashboard');
+    const qs = dashboardQueryString();
+    state.dashboard = await api(qs ? `/api/dashboard?${qs}` : '/api/dashboard');
+    if (state.dashboard.bounds) state.dashboardBounds = state.dashboard.bounds;
+    if (state.dashboard.period) {
+      if (state.dashboard.period.from) state.dashboardFrom = state.dashboard.period.from;
+      if (state.dashboard.period.to) state.dashboardTo = state.dashboard.period.to;
+      if (!state.dashboard.period.from && !state.dashboard.period.to) {
+        state.dashboardFrom = '';
+        state.dashboardTo = '';
+      }
+    }
     renderDashboard();
   } catch (err) {
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;

@@ -331,7 +331,7 @@ function createViewerServer(options = {}) {
     }
 
     if (req.method === 'GET' && p === '/api/dashboard') {
-      sendJson(res, 200, queries.getDashboard());
+      sendJson(res, 200, queries.getDashboard({ from: q.from, to: q.to }));
       return;
     }
 

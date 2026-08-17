@@ -1316,6 +1316,36 @@ pre.json {
   gap: 8px;
   justify-content: flex-end;
 }
+.dash-period-panel .dash-period-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.dash-period-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dash-period-sep {
+  color: var(--muted);
+  font-size: 13px;
+}
+.dash-date-field input {
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--lift);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+  min-height: 40px;
+}
+.dash-period-apply {
+  min-height: 40px;
+}
 .dash-panel-head h2 {
   margin: 0;
   font-size: 1.15rem;

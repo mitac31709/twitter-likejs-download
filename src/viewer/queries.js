@@ -1028,8 +1028,48 @@ function createViewerQueries(db) {
     return max;
   }
 
-  function getDashboard() {
-    const total = db.prepare('SELECT COUNT(*) AS c FROM liked_tweets').get().c;
+  function normalizeDashboardDate(value) {
+    const s = String(value || '').trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+  }
+
+  function buildDashboardDateFilter(from, to) {
+    let start = normalizeDashboardDate(from);
+    let end = normalizeDashboardDate(to);
+    if (start && end && start > end) {
+      const tmp = start;
+      start = end;
+      end = tmp;
+    }
+    const clauses = [];
+    const params = [];
+    if (start) {
+      clauses.push(`${LIKE_DAY} >= ?`);
+      params.push(start);
+    }
+    if (end) {
+      clauses.push(`${LIKE_DAY} <= ?`);
+      params.push(end);
+    }
+    return { from: start, to: end, clauses, params, sql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '' };
+  }
+
+  function dashboardWhere(dateFilter, extraClauses = [], extraParams = []) {
+    const clauses = [...extraClauses, ...dateFilter.clauses];
+    const params = [...extraParams, ...dateFilter.params];
+    return {
+      sql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '',
+      params,
+    };
+  }
+
+  function getDashboard(opts = {}) {
+    const dateFilter = buildDashboardDateFilter(opts.from, opts.to);
+    const globalBounds = db
+      .prepare(`SELECT MIN(${LIKE_DAY}) AS first_date, MAX(${LIKE_DAY}) AS last_date FROM liked_tweets lt`)
+      .get();
+
+    const total = db.prepare(`SELECT COUNT(*) AS c FROM liked_tweets lt ${dateFilter.sql}`).get(...dateFilter.params).c;
     if (!total) {
       return {
         total_likes: 0,
@@ -1040,6 +1080,9 @@ function createViewerQueries(db) {
         with_media_pct: 0,
         first_date: null,
         last_date: null,
+        bounds: globalBounds,
+        period: { from: dateFilter.from, to: dateFilter.to },
+        timezone: 'Asia/Tokyo',
         monthly: [],
         weekly: [],
         yearly: [],
@@ -1048,37 +1091,43 @@ function createViewerQueries(db) {
         by_hour: [],
         highlights: {},
         top_authors: [],
-        media_types: stmtMediaTypes.all(),
+        media_types: [],
         following_likes: null,
       };
     }
 
     const bounds = db
       .prepare(
-        `SELECT MIN(${LIKE_DAY}) AS first_date, MAX(${LIKE_DAY}) AS last_date FROM liked_tweets lt`
+        `SELECT MIN(${LIKE_DAY}) AS first_date, MAX(${LIKE_DAY}) AS last_date FROM liked_tweets lt ${dateFilter.sql}`
       )
-      .get();
+      .get(...dateFilter.params);
     const firstMs = Date.parse(`${bounds.first_date}T00:00:00+09:00`);
     const lastMs = Date.parse(`${bounds.last_date}T00:00:00+09:00`);
     const daysSpan = Math.max(1, Math.round((lastMs - firstMs) / 86_400_000) + 1);
     const dailyAverage = Math.round((total / daysSpan) * 10) / 10;
 
+    const authorWhere = dashboardWhere(dateFilter, [
+      `t.author_username IS NOT NULL`,
+      `trim(t.author_username) != ''`,
+    ]);
     const uniqueAuthors = db
       .prepare(
         `SELECT COUNT(DISTINCT t.author_username) AS c
          FROM liked_tweets lt
          LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id
-         WHERE t.author_username IS NOT NULL AND trim(t.author_username) != ''`
+         ${authorWhere.sql}`
       )
-      .get().c;
+      .get(...authorWhere.params).c;
 
+    const mediaWhere = dashboardWhere(dateFilter);
     const mediaRow = db
       .prepare(
         `SELECT SUM(CASE WHEN t.has_media = 1 THEN 1 ELSE 0 END) AS with_media
          FROM liked_tweets lt
-         LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id`
+         LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id
+         ${mediaWhere.sql}`
       )
-      .get();
+      .get(...mediaWhere.params);
     const withMedia = mediaRow.with_media || 0;
     const withMediaPct = Math.round((withMedia / total) * 1000) / 10;
 
@@ -1086,46 +1135,51 @@ function createViewerQueries(db) {
       .prepare(
         `SELECT ${LIKE_MONTH} AS month, COUNT(*) AS c
          FROM liked_tweets lt
+         ${dateFilter.sql}
          GROUP BY month
          ORDER BY month ASC`
       )
-      .all();
+      .all(...dateFilter.params);
 
     const weekly = db
       .prepare(
         `SELECT ${LIKE_WEEK} AS week, COUNT(*) AS c
          FROM liked_tweets lt
+         ${dateFilter.sql}
          GROUP BY week
          ORDER BY week ASC`
       )
-      .all();
+      .all(...dateFilter.params);
 
     const yearly = db
       .prepare(
         `SELECT ${LIKE_YEAR} AS year, COUNT(*) AS c
          FROM liked_tweets lt
+         ${dateFilter.sql}
          GROUP BY year
          ORDER BY year ASC`
       )
-      .all();
+      .all(...dateFilter.params);
 
     const daily = db
       .prepare(
         `SELECT ${LIKE_DAY} AS d, COUNT(*) AS c
          FROM liked_tweets lt
+         ${dateFilter.sql}
          GROUP BY d
          ORDER BY d ASC`
       )
-      .all();
+      .all(...dateFilter.params);
 
     const byWeekdayRaw = db
       .prepare(
         `SELECT ${LIKE_DOW} AS dow, COUNT(*) AS c
          FROM liked_tweets lt
+         ${dateFilter.sql}
          GROUP BY dow
          ORDER BY dow ASC`
       )
-      .all();
+      .all(...dateFilter.params);
     const weekdayMap = new Map(byWeekdayRaw.map((r) => [r.dow, r.c]));
     const byWeekday = Array.from({ length: 7 }, (_, dow) => ({
       dow,
@@ -1136,40 +1190,59 @@ function createViewerQueries(db) {
       .prepare(
         `SELECT ${LIKE_HOUR} AS hour, COUNT(*) AS c
          FROM liked_tweets lt
+         ${dateFilter.sql}
          GROUP BY hour
          ORDER BY hour ASC`
       )
-      .all();
+      .all(...dateFilter.params);
     const hourMap = new Map(byHourRaw.map((r) => [r.hour, r.c]));
     const byHour = Array.from({ length: 24 }, (_, hour) => ({
       hour,
       c: hourMap.get(hour) || 0,
     }));
 
+    const topAuthorWhere = dashboardWhere(dateFilter, [
+      `t.author_username IS NOT NULL`,
+      `trim(t.author_username) != ''`,
+    ]);
     const topAuthors = db
       .prepare(
         `SELECT t.author_username AS username, MAX(t.author_name) AS name, COUNT(*) AS c
          FROM liked_tweets lt
          INNER JOIN tweets t ON t.tweet_id = lt.tweet_id
-         WHERE t.author_username IS NOT NULL AND trim(t.author_username) != ''
+         ${topAuthorWhere.sql}
          GROUP BY t.author_username
          ORDER BY c DESC, username ASC
          LIMIT 12`
       )
-      .all();
+      .all(...topAuthorWhere.params);
 
     let followingLikes = null;
     if (followReady) {
+      const followWhere = dashboardWhere(dateFilter, [`t.author_id IS NOT NULL`]);
       followingLikes = db
         .prepare(
           `SELECT COUNT(*) AS c
            FROM liked_tweets lt
            INNER JOIN tweets t ON t.tweet_id = lt.tweet_id
            INNER JOIN archive_following af ON af.account_id = t.author_id
-           WHERE t.author_id IS NOT NULL`
+           ${followWhere.sql}`
         )
-        .get().c;
+        .get(...followWhere.params).c;
     }
+
+    const mediaTypes = dateFilter.sql
+      ? db
+          .prepare(
+            `SELECT COALESCE(mi.media_type, 'unknown') AS media_type, COUNT(*) AS c
+             FROM media_items mi
+             INNER JOIN liked_tweets lt ON lt.tweet_id = mi.tweet_id
+             ${dateFilter.sql}
+             GROUP BY media_type
+             ORDER BY c DESC`
+          )
+          .all(...dateFilter.params)
+      : stmtMediaTypes.all();
 
     const busiest = daily.reduce((best, row) => (row.c > (best?.c || 0) ? row : best), null);
     const weekdayLabels = ['日', '月', '火', '水', '木', '金', '土'];
@@ -1195,6 +1268,8 @@ function createViewerQueries(db) {
       with_media_pct: withMediaPct,
       first_date: bounds.first_date,
       last_date: bounds.last_date,
+      bounds: globalBounds,
+      period: { from: dateFilter.from, to: dateFilter.to },
       timezone: 'Asia/Tokyo',
       monthly,
       weekly,
@@ -1229,7 +1304,7 @@ function createViewerQueries(db) {
           : null,
       },
       top_authors: topAuthors,
-      media_types: stmtMediaTypes.all(),
+      media_types: mediaTypes,
       following_likes: followingLikes,
     };
   }
