@@ -134,11 +134,43 @@
               <option value="mutual">相互フォロー</option>
               <option value="directed">円内のフォロー</option>
             </select>
-            <select id="network-limit" aria-label="表示人数">
-              <option value="80">80人</option>
-              <option value="180" selected>180人</option>
-              <option value="400">400人</option>
+            <label class="size-ctrl">
+              人数
+              <input id="network-limit" type="range" min="10" max="800" step="10" value="180" aria-label="表示人数" />
+              <input id="network-limit-num" class="size-num" type="number" min="10" max="800" step="10" value="180" aria-label="表示人数（数値）" />
+            </label>
+            <label class="size-ctrl">
+              最低次数
+              <input id="network-min-degree" type="range" min="1" max="15" step="1" value="1" aria-label="最低次数" />
+              <span id="network-min-degree-label">1</span>
+            </label>
+            <label class="size-ctrl">
+              広がり
+              <input id="network-spread" type="range" min="0" max="100" step="1" value="78" aria-label="ノードの広がり" />
+            </label>
+            <label class="size-ctrl">
+              距離
+              <input id="network-link-dist" type="range" min="0" max="100" step="1" value="72" aria-label="つながりの距離" />
+            </label>
+            <label class="size-ctrl">
+              引っ張り
+              <input id="network-link-pull" type="range" min="0" max="100" step="1" value="16" aria-label="つながりの引っ張り" />
+            </label>
+            <label class="size-ctrl">
+              中心
+              <input id="network-gravity" type="range" min="0" max="100" step="1" value="8" aria-label="中心へ寄せる強さ" />
+            </label>
+            <label class="size-ctrl">
+              大きさ
+              <input id="network-node-size" type="range" min="0" max="100" step="1" value="38" aria-label="ノードサイズ" />
+            </label>
+            <select id="network-labels" aria-label="名前表示">
+              <option value="off" selected>名前: ホバー時</option>
+              <option value="auto">名前: 主要のみ</option>
+              <option value="more">名前: 多め</option>
+              <option value="all">名前: すべて</option>
             </select>
+            <button type="button" class="text-btn" id="network-reset">レイアウト初期化</button>
           </div>
           <div class="filters is-hidden" id="filters-errors">
             <select id="error-type" aria-label="エラータイプ">

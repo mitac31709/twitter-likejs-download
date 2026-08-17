@@ -281,6 +281,11 @@ select { width: auto; min-width: 120px; }
   width: 108px;
   accent-color: var(--accent);
 }
+.size-num {
+  width: 4.6em;
+  min-width: 4.6em;
+  padding: 4px 6px;
+}
 
 .canvas.is-network {
   overflow: hidden;
@@ -392,6 +397,9 @@ select { width: auto; min-width: 120px; }
 }
 .network-swatch.is-mutual { background: var(--accent); }
 .network-swatch.is-directed { background: var(--faint); }
+.network-tip[hidden] {
+  display: none !important;
+}
 .network-tip {
   position: absolute;
   z-index: 2;

@@ -287,7 +287,7 @@ function createFollowGraphRepo(dbFactory = getDb) {
   }
 
   function network({ mutual = true, limit = 180, minDegree = 1, q = '' } = {}) {
-    const lim = Math.min(800, Math.max(20, Number.parseInt(limit, 10) || 180));
+    const lim = Math.min(800, Math.max(10, Number.parseInt(limit, 10) || 180));
     const minDeg = Math.min(50, Math.max(1, Number.parseInt(minDegree, 10) || 1));
     const query = String(q || '').trim().toLowerCase();
     const stats = counts();

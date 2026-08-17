@@ -8,6 +8,97 @@ const GALLERY_SIZES = [
   { tile: 336, thumb: 720, label: 'XL' },
 ];
 
+const NETWORK_LAYOUT_DEFAULTS = {
+  limit: 180,
+  minDegree: 1,
+  spread: 78,
+  linkDist: 72,
+  linkPull: 16,
+  gravity: 8,
+  nodeSize: 38,
+  labels: 'off',
+};
+
+function clampNum(n, min, max, fallback) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return fallback;
+  return Math.min(max, Math.max(min, v));
+}
+
+function readNetworkSettings() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('viewer.network') || '{}');
+    const labels = raw.labels === 'off' || raw.labels === 'more' || raw.labels === 'all' ? raw.labels : 'auto';
+    return {
+      limit: clampNum(raw.limit, 10, 800, NETWORK_LAYOUT_DEFAULTS.limit),
+      minDegree: clampNum(raw.minDegree, 1, 15, NETWORK_LAYOUT_DEFAULTS.minDegree),
+      spread: clampNum(raw.spread, 0, 100, NETWORK_LAYOUT_DEFAULTS.spread),
+      linkDist: clampNum(raw.linkDist, 0, 100, NETWORK_LAYOUT_DEFAULTS.linkDist),
+      linkPull: clampNum(raw.linkPull, 0, 100, NETWORK_LAYOUT_DEFAULTS.linkPull),
+      gravity: clampNum(raw.gravity, 0, 100, NETWORK_LAYOUT_DEFAULTS.gravity),
+      nodeSize: clampNum(raw.nodeSize, 0, 100, NETWORK_LAYOUT_DEFAULTS.nodeSize),
+      labels,
+    };
+  } catch {
+    return { ...NETWORK_LAYOUT_DEFAULTS };
+  }
+}
+
+function syncNetworkControls() {
+  const setVal = (id, value) => {
+    const el = $(id);
+    if (el) el.value = String(value);
+  };
+  setVal('network-mode', state.networkMode);
+  setVal('network-limit', state.networkLimit);
+  setVal('network-limit-num', state.networkLimit);
+  setVal('network-min-degree', state.networkMinDegree);
+  const minLabel = $('network-min-degree-label');
+  if (minLabel) minLabel.textContent = String(state.networkMinDegree);
+  setVal('network-spread', state.networkSpread);
+  setVal('network-link-dist', state.networkLinkDist);
+  setVal('network-link-pull', state.networkLinkPull);
+  setVal('network-gravity', state.networkGravity);
+  setVal('network-node-size', state.networkNodeSize);
+  setVal('network-labels', state.networkLabels);
+}
+
+function kickNetworkLayout() {
+  state.networkKick = 0.55;
+  persistNetworkSettings();
+}
+
+function applyNetworkLayoutDefaults() {
+  state.networkSpread = NETWORK_LAYOUT_DEFAULTS.spread;
+  state.networkLinkDist = NETWORK_LAYOUT_DEFAULTS.linkDist;
+  state.networkLinkPull = NETWORK_LAYOUT_DEFAULTS.linkPull;
+  state.networkGravity = NETWORK_LAYOUT_DEFAULTS.gravity;
+  state.networkNodeSize = NETWORK_LAYOUT_DEFAULTS.nodeSize;
+  state.networkLabels = NETWORK_LAYOUT_DEFAULTS.labels;
+  syncNetworkControls();
+  kickNetworkLayout();
+}
+
+function persistNetworkSettings() {
+  localStorage.setItem(
+    'viewer.network',
+    JSON.stringify({
+      limit: state.networkLimit,
+      minDegree: state.networkMinDegree,
+      spread: state.networkSpread,
+      linkDist: state.networkLinkDist,
+      linkPull: state.networkLinkPull,
+      gravity: state.networkGravity,
+      nodeSize: state.networkNodeSize,
+      labels: state.networkLabels,
+    })
+  );
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
 function readGallerySize() {
   const raw = localStorage.getItem('viewer.gallerySize');
   if (raw == null) {
@@ -55,7 +146,15 @@ const state = {
   imageFit: readImageFit(),
   theme: readTheme(),
   networkMode: 'mutual',
-  networkLimit: 180,
+  networkLimit: NETWORK_LAYOUT_DEFAULTS.limit,
+  networkMinDegree: NETWORK_LAYOUT_DEFAULTS.minDegree,
+  networkSpread: NETWORK_LAYOUT_DEFAULTS.spread,
+  networkLinkDist: NETWORK_LAYOUT_DEFAULTS.linkDist,
+  networkLinkPull: NETWORK_LAYOUT_DEFAULTS.linkPull,
+  networkGravity: NETWORK_LAYOUT_DEFAULTS.gravity,
+  networkNodeSize: NETWORK_LAYOUT_DEFAULTS.nodeSize,
+  networkLabels: NETWORK_LAYOUT_DEFAULTS.labels,
+  networkKick: 0,
   offset: 0,
   rendered: 0,
   total: 0,
@@ -82,6 +181,18 @@ const state = {
   loadMoreObserver: null,
   lightbox: { items: [], index: 0 },
 };
+
+{
+  const saved = readNetworkSettings();
+  state.networkLimit = saved.limit;
+  state.networkMinDegree = saved.minDegree;
+  state.networkSpread = saved.spread;
+  state.networkLinkDist = saved.linkDist;
+  state.networkLinkPull = saved.linkPull;
+  state.networkGravity = saved.gravity;
+  state.networkNodeSize = saved.nodeSize;
+  state.networkLabels = saved.labels;
+}
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('canvas');
@@ -411,6 +522,7 @@ async function loadNetwork() {
   try {
     const qs = new URLSearchParams({
       limit: String(state.networkLimit || 180),
+      minDegree: String(state.networkMinDegree || 1),
       q: state.q || '',
     });
     if (state.networkMode === 'directed') qs.set('mutual', '0');
@@ -1146,8 +1258,9 @@ function mountNetworkGraph(data) {
   if (!wrap || !cnv || !layer) return () => {};
 
   const nodes = data.nodes.map((n, i) => {
-    const ang = (i / Math.max(data.nodes.length, 1)) * Math.PI * 2;
-    const r = 140 + Math.sqrt(Math.max(data.nodes.length, 1)) * 22 + (i % 11) * 14;
+    const count = Math.max(data.nodes.length, 1);
+    const ang = (i / count) * Math.PI * 2;
+    const r = 320 + Math.sqrt(count) * 56 + (i % 19) * 28;
     return { ...n, x: Math.cos(ang) * r, y: Math.sin(ang) * r, vx: 0, vy: 0, fx: null, fy: null, el: null };
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -1176,7 +1289,7 @@ function mountNetworkGraph(data) {
   let width = 0;
   let height = 0;
   let dpr = 1;
-  const cam = { x: 0, y: 0, k: 1 };
+  const cam = { x: 0, y: 0, k: Math.max(0.22, Math.min(0.85, 36 / Math.sqrt(Math.max(nodes.length, 1)))) };
   let raf = 0;
   let running = true;
   let alpha = 1;
@@ -1187,8 +1300,24 @@ function mountNetworkGraph(data) {
   let moved = 0;
   let ended = false;
 
+  const degrees = nodes.map((n) => n.degree || 0).sort((a, b) => b - a);
+  const autoLabelFloor = Math.max(6, degrees[Math.min(11, degrees.length - 1)] || 6);
+
+  function sizeMul() {
+    return lerp(0.38, 1.5, (state.networkNodeSize ?? 38) / 100);
+  }
+
   function nodeR(n) {
-    return Math.min(26, 16 + Math.sqrt(n.degree || 1) * 2.4);
+    return (8.5 + Math.sqrt(n.degree || 1) * 1.45) * sizeMul();
+  }
+
+  function shouldShowLabel(n) {
+    if (n === hover || n === dragNode) return true;
+    const mode = state.networkLabels || 'off';
+    if (mode === 'off') return false;
+    if (mode === 'all') return cam.k >= 0.55 || nodes.length <= 36;
+    if (mode === 'more') return (n.degree || 0) >= 3 || cam.k >= 1.15;
+    return (n.degree || 0) >= autoLabelFloor || cam.k >= 1.45;
   }
 
   function worldFromEvent(ev) {
@@ -1212,7 +1341,7 @@ function mountNetworkGraph(data) {
     let best = null;
     let bestD = Infinity;
     for (const n of nodes) {
-      const r = nodeR(n) + 6;
+      const r = nodeR(n) + 4;
       const d = (n.x - wx) ** 2 + (n.y - wy) ** 2;
       if (d <= r * r && d < bestD) {
         best = n;
@@ -1235,17 +1364,16 @@ function mountNetworkGraph(data) {
   }
 
   function layoutNodes() {
-    const showAllLabels = cam.k >= 1.05 || nodes.length <= 40;
     for (const n of nodes) {
       const el = n.el;
       if (!el) continue;
-      const size = Math.max(28, nodeR(n) * 2 * cam.k);
+      const size = Math.max(16, nodeR(n) * 2 * cam.k);
       const sx = width / 2 + cam.x + n.x * cam.k;
       const sy = height / 2 + cam.y + n.y * cam.k;
       el.style.setProperty('--node-size', `${size}px`);
       el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
       el.classList.toggle('is-hover', n === hover || n === dragNode);
-      el.classList.toggle('is-label', !!(showAllLabels || n.degree >= 4 || n === hover || n === dragNode));
+      el.classList.toggle('is-label', shouldShowLabel(n));
     }
   }
 
@@ -1259,22 +1387,28 @@ function mountNetworkGraph(data) {
     ctx.save();
     ctx.translate(width / 2 + cam.x, height / 2 + cam.y);
     ctx.scale(cam.k, cam.k);
+    const edgeFade = Math.max(0.1, 0.34 - links.length / 9000);
     for (const l of links) {
       ctx.beginPath();
       ctx.moveTo(l.source.x, l.source.y);
       ctx.lineTo(l.target.x, l.target.y);
       ctx.strokeStyle = l.mutual ? accent : faint;
-      ctx.lineWidth = (l.mutual ? 2.2 : 1.1) / cam.k;
-      ctx.globalAlpha = l.mutual ? 0.88 : 0.42;
+      ctx.lineWidth = (l.mutual ? 1.6 : 0.8) / cam.k;
+      ctx.globalAlpha = l.mutual ? 0.55 : edgeFade;
       ctx.stroke();
     }
     ctx.restore();
     layoutNodes();
   }
 
+  function hideTip() {
+    hover = null;
+    if (tip) tip.hidden = true;
+  }
+
   function showTip(n, sx, sy) {
     if (!tip) return;
-    if (!n) {
+    if (!n || dragNode || panning) {
       tip.hidden = true;
       return;
     }
@@ -1332,12 +1466,14 @@ function mountNetworkGraph(data) {
         cam.x += dx;
         cam.y += dy;
       }
+      hideTip();
       draw();
       return;
     }
     hover = nodeFromEvent(ev) || hit(w.x, w.y);
-    wrap.style.cursor = hover ? 'grab' : 'grab';
-    showTip(hover, w.sx, w.sy);
+    wrap.style.cursor = 'grab';
+    if (hover) showTip(hover, w.sx, w.sy);
+    else hideTip();
     draw();
   }
 
@@ -1355,6 +1491,13 @@ function mountNetworkGraph(data) {
     lastPtr = null;
     wrap.classList.remove('is-dragging');
     wrap.style.cursor = 'grab';
+    hideTip();
+  }
+
+  function onPointerLeave() {
+    if (dragNode || panning) return;
+    hideTip();
+    draw();
   }
 
   function onWheel(ev) {
@@ -1369,11 +1512,21 @@ function mountNetworkGraph(data) {
 
   function tick() {
     if (!running) return;
-    alpha = dragNode ? Math.max(alpha, 0.22) : Math.max(0.12, alpha * 0.992);
+    if (state.networkKick) {
+      alpha = Math.max(alpha, state.networkKick);
+      state.networkKick = 0;
+    }
+    alpha = dragNode ? Math.max(alpha, 0.28) : Math.max(0.18, alpha * 0.994);
     const n = nodes.length;
-    const charge = 2800 + Math.min(2200, n * 8);
-    const restMutual = 210 + Math.sqrt(n) * 6;
-    const restDirected = 280 + Math.sqrt(n) * 8;
+    const tSpread = (state.networkSpread ?? 78) / 100;
+    const tDist = (state.networkLinkDist ?? 72) / 100;
+    const tPull = (state.networkLinkPull ?? 16) / 100;
+    const tGrav = (state.networkGravity ?? 8) / 100;
+    const charge = (7200 + Math.min(n, 400) * 22) * lerp(0.25, 2.6, tSpread);
+    const restMutual = (300 + Math.sqrt(n) * 16) * lerp(0.45, 2.4, tDist);
+    const restDirected = restMutual * 1.28;
+    const spring = lerp(0.00035, 0.0055, tPull);
+    const grav = lerp(0, 0.0028, tGrav);
     for (let i = 0; i < n; i++) {
       const a = nodes[i];
       for (let j = i + 1; j < n; j++) {
@@ -1393,6 +1546,26 @@ function mountNetworkGraph(data) {
           b.vx -= dx * f;
           b.vy -= dy * f;
         }
+        const minD = (nodeR(a) + nodeR(b)) * 2.6 + 18;
+        if (dist < minD) {
+          const push = ((minD - dist) / dist) * 0.55;
+          if (a.fx == null) {
+            a.x += dx * (minD - dist) * 0.5;
+            a.y += dy * (minD - dist) * 0.5;
+          }
+          if (b.fx == null) {
+            b.x -= dx * (minD - dist) * 0.5;
+            b.y -= dy * (minD - dist) * 0.5;
+          }
+          if (a.fx == null) {
+            a.vx += dx * push;
+            a.vy += dy * push;
+          }
+          if (b.fx == null) {
+            b.vx -= dx * push;
+            b.vy -= dy * push;
+          }
+        }
       }
     }
     for (const l of links) {
@@ -1401,7 +1574,7 @@ function mountNetworkGraph(data) {
       let dx = b.x - a.x;
       let dy = b.y - a.y;
       const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
-      const k = (dist - (l.mutual ? restMutual : restDirected)) * 0.0035 * alpha;
+      const k = (dist - (l.mutual ? restMutual : restDirected)) * spring * alpha;
       dx = (dx / dist) * k;
       dy = (dy / dist) * k;
       if (a.fx == null) {
@@ -1421,10 +1594,10 @@ function mountNetworkGraph(data) {
         node.vy = 0;
         continue;
       }
-      node.vx += -node.x * 0.0012 * alpha;
-      node.vy += -node.y * 0.0012 * alpha;
-      node.vx *= 0.82;
-      node.vy *= 0.82;
+      node.vx += -node.x * grav * alpha;
+      node.vy += -node.y * grav * alpha;
+      node.vx *= 0.86;
+      node.vy *= 0.86;
       node.x += node.vx;
       node.y += node.vy;
     }
@@ -1440,6 +1613,8 @@ function mountNetworkGraph(data) {
   wrap.addEventListener('pointermove', onPointerMove);
   wrap.addEventListener('pointerup', onPointerUp);
   wrap.addEventListener('pointercancel', onPointerUp);
+  wrap.addEventListener('pointerleave', onPointerLeave);
+  wrap.addEventListener('mouseleave', onPointerLeave);
   wrap.addEventListener('dragstart', onDragStart);
   wrap.addEventListener('wheel', onWheel, { passive: false });
   const ro = new ResizeObserver(resize);
@@ -1450,11 +1625,14 @@ function mountNetworkGraph(data) {
   return () => {
     running = false;
     cancelAnimationFrame(raf);
+    hideTip();
     ro.disconnect();
     wrap.removeEventListener('pointerdown', onPointerDown);
     wrap.removeEventListener('pointermove', onPointerMove);
     wrap.removeEventListener('pointerup', onPointerUp);
     wrap.removeEventListener('pointercancel', onPointerUp);
+    wrap.removeEventListener('pointerleave', onPointerLeave);
+    wrap.removeEventListener('mouseleave', onPointerLeave);
     wrap.removeEventListener('dragstart', onDragStart);
     wrap.removeEventListener('wheel', onWheel);
   };
@@ -2439,6 +2617,7 @@ function bind() {
   applyGallerySize();
   applyImageFit();
   applyTheme();
+  syncNetworkControls();
   $('gallery-size').addEventListener('input', (e) => {
     state.gallerySize = Number(e.target.value);
     localStorage.setItem('viewer.gallerySize', String(state.gallerySize));
@@ -2467,12 +2646,46 @@ function bind() {
   });
   $('network-mode').addEventListener('change', (e) => {
     state.networkMode = e.target.value === 'directed' ? 'directed' : 'mutual';
+    persistNetworkSettings();
     if (state.view === 'network') reload();
   });
-  $('network-limit').addEventListener('change', (e) => {
-    state.networkLimit = Number.parseInt(e.target.value, 10) || 180;
+  const reloadNetworkData = debounce(() => {
+    persistNetworkSettings();
     if (state.view === 'network') reload();
+  }, 360);
+  function setNetworkLimit(raw) {
+    state.networkLimit = clampNum(raw, 10, 800, 180);
+    const range = $('network-limit');
+    const num = $('network-limit-num');
+    if (range) range.value = String(state.networkLimit);
+    if (num) num.value = String(state.networkLimit);
+    reloadNetworkData();
+  }
+  $('network-limit').addEventListener('input', (e) => setNetworkLimit(e.target.value));
+  $('network-limit-num').addEventListener('change', (e) => setNetworkLimit(e.target.value));
+  $('network-min-degree').addEventListener('input', (e) => {
+    state.networkMinDegree = clampNum(e.target.value, 1, 15, 1);
+    const label = $('network-min-degree-label');
+    if (label) label.textContent = String(state.networkMinDegree);
+    reloadNetworkData();
   });
+  function bindLayoutSlider(id, key) {
+    $(id).addEventListener('input', (e) => {
+      state[key] = clampNum(e.target.value, 0, 100, 50);
+      kickNetworkLayout();
+    });
+  }
+  bindLayoutSlider('network-spread', 'networkSpread');
+  bindLayoutSlider('network-link-dist', 'networkLinkDist');
+  bindLayoutSlider('network-link-pull', 'networkLinkPull');
+  bindLayoutSlider('network-gravity', 'networkGravity');
+  bindLayoutSlider('network-node-size', 'networkNodeSize');
+  $('network-labels').addEventListener('change', (e) => {
+    const v = e.target.value;
+    state.networkLabels = v === 'auto' || v === 'more' || v === 'all' ? v : 'off';
+    persistNetworkSettings();
+  });
+  $('network-reset').addEventListener('click', () => applyNetworkLayoutDefaults());
   $('author-q').addEventListener(
     'input',
     debounce(async (e) => {
