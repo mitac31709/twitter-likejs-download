@@ -1314,6 +1314,7 @@ function createViewerQueries(db) {
       return {
         ready: false,
         mutual: true,
+        include_directed: false,
         fallback: false,
         truncated: false,
         nodes: [],

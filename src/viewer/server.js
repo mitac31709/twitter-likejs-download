@@ -396,6 +396,7 @@ function createViewerServer(options = {}) {
         200,
         queries.getFollowGraphNetwork({
           mutual: q.mutual !== '0' && q.mode !== 'directed',
+          includeDirected: q.includeDirected === '1' || q.includeDirected === 'true',
           limit: q.limit,
           minDegree: q.minDegree,
           q: q.q,

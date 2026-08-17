@@ -286,7 +286,7 @@ function createFollowGraphRepo(dbFactory = getDb) {
       .all(String(targetId));
   }
 
-  function network({ mutual = true, limit = 180, minDegree = 1, q = '' } = {}) {
+  function network({ mutual = true, limit = 180, minDegree = 1, q = '', includeDirected = false } = {}) {
     const lim = Math.min(800, Math.max(10, Number.parseInt(limit, 10) || 180));
     const minDeg = Math.min(50, Math.max(1, Number.parseInt(minDegree, 10) || 1));
     const query = String(q || '').trim().toLowerCase();
@@ -443,22 +443,53 @@ function createFollowGraphRepo(dbFactory = getDb) {
       }
       return (degree.get(b) || 0) - (degree.get(a) || 0) || a.localeCompare(b);
     });
+    const wantOverlay =
+      usedMutual &&
+      (includeDirected === true || includeDirected === 1 || includeDirected === '1' || includeDirected === 'true');
     const truncated = nodeIds.length > lim;
     nodeIds = nodeIds.slice(0, lim);
     const keep = new Set(nodeIds);
-    const edges = raw
-      .filter((e) => keep.has(String(e.source)) && keep.has(String(e.target)))
-      .map((e) => ({
-        source: String(e.source),
-        target: String(e.target),
-        mutual: usedMutual || false,
-      }));
-
-    if (!usedMutual) {
+    let edges;
+    if (wantOverlay) {
+      const directedRaw = db()
+        .prepare(
+          `SELECT follower_id AS source, target_id AS target
+           FROM follow_graph_known_followers`
+        )
+        .all();
       const pair = new Set();
-      for (const e of raw) pair.add(`${e.source}\t${e.target}`);
-      for (const e of edges) {
-        e.mutual = pair.has(`${e.target}\t${e.source}`);
+      for (const e of directedRaw) pair.add(`${e.source}\t${e.target}`);
+      const mutualSeen = new Set();
+      edges = [];
+      for (const e of directedRaw) {
+        const s = String(e.source);
+        const t = String(e.target);
+        if (!keep.has(s) || !keep.has(t) || s === t) continue;
+        if (pair.has(`${t}\t${s}`)) {
+          const a = s < t ? s : t;
+          const b = s < t ? t : s;
+          const k = `${a}\t${b}`;
+          if (mutualSeen.has(k)) continue;
+          mutualSeen.add(k);
+          edges.push({ source: a, target: b, mutual: true });
+        } else {
+          edges.push({ source: s, target: t, mutual: false });
+        }
+      }
+    } else {
+      edges = raw
+        .filter((e) => keep.has(String(e.source)) && keep.has(String(e.target)))
+        .map((e) => ({
+          source: String(e.source),
+          target: String(e.target),
+          mutual: usedMutual || false,
+        }));
+      if (!usedMutual) {
+        const pair = new Set();
+        for (const e of raw) pair.add(`${e.source}\t${e.target}`);
+        for (const e of edges) {
+          e.mutual = pair.has(`${e.target}\t${e.source}`);
+        }
       }
     }
 
@@ -478,6 +509,7 @@ function createFollowGraphRepo(dbFactory = getDb) {
     return {
       ready: true,
       mutual: usedMutual,
+      include_directed: wantOverlay,
       fallback,
       truncated,
       nodes,

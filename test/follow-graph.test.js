@@ -139,6 +139,38 @@ describe('follow graph repo', () => {
     assert.ok(directed.edges.some((e) => e.mutual));
   });
 
+  it('overlays one-way edges among mutual nodes without adding outsiders', () => {
+    repo.seedFromIds(['111', '222', '333']);
+    repo.markInProgress('111', { reset: true });
+    repo.addFollowers('111', [
+      { accountId: '222', username: 'bob', name: 'Bob' },
+      { accountId: '333', username: 'carol', name: 'Carol' },
+    ]);
+    repo.markDone('111');
+    repo.markInProgress('222', { reset: true });
+    repo.addFollowers('222', [
+      { accountId: '111', username: 'alice', name: 'Alice' },
+      { accountId: '333', username: 'carol', name: 'Carol' },
+    ]);
+    repo.markDone('222');
+    repo.markInProgress('333', { reset: true });
+    repo.addFollowers('333', [{ accountId: '111', username: 'alice', name: 'Alice' }]);
+    repo.markDone('333');
+    const base = repo.network({ mutual: true, limit: 50 });
+    assert.equal(base.nodes.length, 3);
+    assert.equal(base.edges.length, 2);
+    assert.ok(base.edges.every((e) => e.mutual));
+    const overlay = repo.network({ mutual: true, includeDirected: true, limit: 50 });
+    assert.equal(overlay.include_directed, true);
+    assert.equal(overlay.nodes.length, 3);
+    assert.ok(overlay.nodes.every((n) => ['111', '222', '333'].includes(n.id)));
+    const oneWay = overlay.edges.filter((e) => !e.mutual);
+    assert.equal(oneWay.length, 1);
+    assert.equal(oneWay[0].source, '333');
+    assert.equal(oneWay[0].target, '222');
+    assert.equal(overlay.edges.filter((e) => e.mutual).length, 2);
+  });
+
   it('falls back to directed edges when no mutual pairs exist', () => {
     repo.seedFromFollowing();
     repo.markInProgress('111', { reset: true });

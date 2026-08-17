@@ -41,6 +41,7 @@ function readNetworkSettings() {
       dirOut: raw.dirOut !== false,
       dirIn: raw.dirIn !== false,
       tip: raw.tip === true,
+      includeDirected: raw.includeDirected === true,
     };
   } catch {
     return { ...NETWORK_LAYOUT_DEFAULTS };
@@ -70,6 +71,11 @@ function syncNetworkControls() {
   if (dirIn) dirIn.checked = state.networkDirIn !== false;
   const tipChk = $('network-tip-toggle');
   if (tipChk) tipChk.checked = state.networkTip === true;
+  const inc = $('network-include-directed');
+  if (inc) {
+    inc.checked = state.networkIncludeDirected === true;
+    inc.disabled = state.networkMode === 'directed';
+  }
   syncNetworkDirLegend();
 }
 
@@ -108,6 +114,7 @@ function persistNetworkSettings() {
       dirOut: state.networkDirOut !== false,
       dirIn: state.networkDirIn !== false,
       tip: state.networkTip === true,
+      includeDirected: state.networkIncludeDirected === true,
     })
   );
 }
@@ -202,6 +209,7 @@ const state = {
   networkDirOut: true,
   networkDirIn: true,
   networkTip: false,
+  networkIncludeDirected: false,
   networkKick: 0,
   offset: 0,
   rendered: 0,
@@ -244,6 +252,7 @@ const state = {
   state.networkDirOut = saved.dirOut !== false;
   state.networkDirIn = saved.dirIn !== false;
   state.networkTip = saved.tip === true;
+  state.networkIncludeDirected = saved.includeDirected === true;
 }
 
 const $ = (id) => document.getElementById(id);
@@ -579,6 +588,7 @@ async function loadNetwork() {
       q: state.q || '',
     });
     if (state.networkMode === 'directed') qs.set('mutual', '0');
+    else if (state.networkIncludeDirected) qs.set('includeDirected', '1');
     const data = await api(`/api/follow-graph?${qs}`);
     if (token !== state.loadToken) return;
     renderNetwork(data);
@@ -1269,7 +1279,9 @@ function renderNetwork(data) {
   const modeLabel = data.fallback
     ? '相互はまだないため円内フォローを表示'
     : data.mutual
-      ? '相互フォロー'
+      ? data.include_directed
+        ? '相互 + 一方通行'
+        : '相互フォロー'
       : '円内のフォロー（太線が相互）';
   const truncated = data.truncated ? ' · 次数の高い順に制限' : '';
   const progress =
@@ -1322,6 +1334,8 @@ function mountNetworkGraph(data) {
   const links = data.edges
     .map((e) => ({ source: byId.get(e.source), target: byId.get(e.target), mutual: !!e.mutual, hl: 0 }))
     .filter((e) => e.source && e.target);
+  const overlayDirected = !!(data.mutual && data.include_directed);
+  const layoutLinks = overlayDirected ? links.filter((l) => l.mutual) : links;
   const outOf = new Map(nodes.map((n) => [n.id, new Set()]));
   const inTo = new Map(nodes.map((n) => [n.id, new Set()]));
   const mutualOf = new Map(nodes.map((n) => [n.id, new Set()]));
@@ -1848,7 +1862,7 @@ function mountNetworkGraph(data) {
         }
       }
     }
-    for (const l of links) {
+    for (const l of layoutLinks) {
       const a = l.source;
       const b = l.target;
       let dx = b.x - a.x;
@@ -3017,6 +3031,7 @@ function bind() {
   $('network-mode').addEventListener('change', (e) => {
     state.networkMode = e.target.value === 'directed' ? 'directed' : 'mutual';
     persistNetworkSettings();
+    syncNetworkControls();
     if (state.view === 'network') reload();
   });
   const reloadNetworkData = debounce(() => {
@@ -3055,6 +3070,11 @@ function bind() {
     state.networkLabels = v === 'auto' || v === 'more' || v === 'all' ? v : 'off';
     persistNetworkSettings();
     if (typeof state.networkWake === 'function') state.networkWake();
+  });
+  $('network-include-directed').addEventListener('change', (e) => {
+    state.networkIncludeDirected = !!e.target.checked;
+    persistNetworkSettings();
+    if (state.view === 'network' && state.networkMode !== 'directed') reload();
   });
   $('network-dir-out').addEventListener('change', (e) => setNetworkDir('out', e.target.checked));
   $('network-dir-in').addEventListener('change', (e) => setNetworkDir('in', e.target.checked));
