@@ -99,6 +99,11 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
+function damp(cur, target, dt, tau = 0.16) {
+  const a = 1 - Math.exp(-dt / Math.max(0.001, tau));
+  return cur + (target - cur) * a;
+}
+
 function readGallerySize() {
   const raw = localStorage.getItem('viewer.gallerySize');
   if (raw == null) {
@@ -1262,11 +1267,11 @@ function mountNetworkGraph(data) {
     const count = Math.max(data.nodes.length, 1);
     const ang = (i / count) * Math.PI * 2;
     const r = 320 + Math.sqrt(count) * 56 + (i % 19) * 28;
-    return { ...n, x: Math.cos(ang) * r, y: Math.sin(ang) * r, vx: 0, vy: 0, fx: null, fy: null, el: null };
+    return { ...n, x: Math.cos(ang) * r, y: Math.sin(ang) * r, vx: 0, vy: 0, fx: null, fy: null, el: null, hl: 0 };
   });
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const links = data.edges
-    .map((e) => ({ source: byId.get(e.source), target: byId.get(e.target), mutual: !!e.mutual }))
+    .map((e) => ({ source: byId.get(e.source), target: byId.get(e.target), mutual: !!e.mutual, hl: 0 }))
     .filter((e) => e.source && e.target);
   const neighbors = new Map(nodes.map((n) => [n.id, new Set()]));
   for (const l of links) {
@@ -1288,6 +1293,7 @@ function mountNetworkGraph(data) {
       openAuthor: false,
     })}<span class="network-node-name">${esc(label)}</span>`;
     n.el = el;
+    n.nameEl = el.querySelector('.network-node-name');
     frag.appendChild(el);
   }
   layer.appendChild(frag);
@@ -1306,10 +1312,16 @@ function mountNetworkGraph(data) {
   let lastPtr = null;
   let moved = 0;
   let ended = false;
+  let lastTick = 0;
+  let focusAmt = 0;
 
   const degrees = nodes.map((n) => n.degree || 0);
   const maxDegree = Math.max(1, ...degrees);
   const autoLabelFloor = Math.max(6, [...degrees].sort((a, b) => b - a)[Math.min(11, degrees.length - 1)] || 6);
+  for (const n of nodes) {
+    const t = Math.log1p(n.degree || 0) / Math.log1p(maxDegree);
+    n.pull = lerp(2.7, 0.42, t);
+  }
 
   function sizeMul() {
     return lerp(0.42, 1.45, (state.networkNodeSize ?? 38) / 100);
@@ -1329,13 +1341,27 @@ function mountNetworkGraph(data) {
     return !!(focus && n !== focus && neighbors.get(focus.id)?.has(n));
   }
 
-  function shouldShowLabel(n) {
-    if (n === hover || n === dragNode || isNeighbor(n)) return true;
+  function labelByMode(n) {
     const mode = state.networkLabels || 'off';
     if (mode === 'off') return false;
     if (mode === 'all') return cam.k >= 0.55 || nodes.length <= 36;
     if (mode === 'more') return (n.degree || 0) >= 3 || cam.k >= 1.15;
     return (n.degree || 0) >= autoLabelFloor || cam.k >= 1.45;
+  }
+
+  function stepHighlights(dt) {
+    const focus = focusNode();
+    focusAmt = damp(focusAmt, focus ? 1 : 0, dt, 0.2);
+    for (const n of nodes) {
+      let target = 0;
+      if (n === focus) target = 1;
+      else if (isNeighbor(n)) target = 0.92;
+      n.hl = damp(n.hl, target, dt, 0.18);
+    }
+    for (const l of links) {
+      const related = !!(focus && (l.source === focus || l.target === focus));
+      l.hl = damp(l.hl, related ? 1 : 0, dt, 0.18);
+    }
   }
 
   function worldFromEvent(ev) {
@@ -1390,10 +1416,14 @@ function mountNetworkGraph(data) {
       const sy = height / 2 + cam.y + n.y * cam.k;
       el.style.setProperty('--node-size', `${size}px`);
       el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
+      const dim = focusAmt * (1 - n.hl);
+      el.style.opacity = String(lerp(1, 0.16, dim));
+      el.style.filter = dim > 0.002 ? `grayscale(${(0.35 * dim).toFixed(3)})` : '';
       el.classList.toggle('is-hover', n === hover || n === dragNode);
       el.classList.toggle('is-related', isNeighbor(n));
-      el.classList.toggle('is-dim', !!(focusNode() && n !== hover && n !== dragNode && !isNeighbor(n)));
-      el.classList.toggle('is-label', shouldShowLabel(n));
+      const nameOn = Math.max(n.hl, labelByMode(n) ? 1 : 0);
+      el.classList.toggle('is-label', nameOn > 0.04);
+      if (n.nameEl) n.nameEl.style.opacity = String(nameOn);
     }
   }
 
@@ -1408,21 +1438,19 @@ function mountNetworkGraph(data) {
     ctx.translate(width / 2 + cam.x, height / 2 + cam.y);
     ctx.scale(cam.k, cam.k);
     const edgeFade = Math.max(0.08, 0.28 - links.length / 9000);
-    const focus = focusNode();
     for (const l of links) {
-      const related = focus && (l.source === focus || l.target === focus);
+      const baseA = l.mutual ? 0.5 : edgeFade;
+      const dimA = 0.05;
+      const hiA = 0.95;
+      const baseW = (l.mutual ? 1.6 : 0.8) / cam.k;
+      const dimW = 0.6 / cam.k;
+      const hiW = 2.8 / cam.k;
       ctx.beginPath();
       ctx.moveTo(l.source.x, l.source.y);
       ctx.lineTo(l.target.x, l.target.y);
-      if (focus && !related) {
-        ctx.strokeStyle = faint;
-        ctx.lineWidth = 0.6 / cam.k;
-        ctx.globalAlpha = 0.05;
-      } else {
-        ctx.strokeStyle = l.mutual ? accent : faint;
-        ctx.lineWidth = (related ? 2.8 : l.mutual ? 1.6 : 0.8) / cam.k;
-        ctx.globalAlpha = related ? 0.95 : l.mutual ? 0.5 : edgeFade;
-      }
+      ctx.strokeStyle = l.mutual || l.hl > 0.02 ? accent : faint;
+      ctx.lineWidth = lerp(lerp(baseW, dimW, focusAmt), hiW, l.hl);
+      ctx.globalAlpha = lerp(lerp(baseA, dimA, focusAmt), hiA, l.hl);
       ctx.stroke();
     }
     ctx.restore();
@@ -1538,8 +1566,11 @@ function mountNetworkGraph(data) {
     draw();
   }
 
-  function tick() {
+  function tick(now) {
     if (!running) return;
+    const t = typeof now === 'number' ? now : performance.now();
+    const dt = lastTick ? Math.min(0.05, (t - lastTick) / 1000) : 0.016;
+    lastTick = t;
     if (simulating) {
       if (state.networkKick) {
         alpha = Math.max(alpha, state.networkKick);
@@ -1553,7 +1584,7 @@ function mountNetworkGraph(data) {
     const tGrav = (state.networkGravity ?? 8) / 100;
     const charge = (7200 + Math.min(n, 400) * 22) * lerp(0.25, 2.6, tSpread);
     const restMutual = (300 + Math.sqrt(n) * 16) * lerp(0.45, 2.4, tDist);
-    const restDirected = restMutual * 1.28;
+    const restDirected = restMutual * 1.32;
     const spring = lerp(0.00035, 0.0055, tPull);
     const grav = lerp(0, 0.0028, tGrav);
     for (let i = 0; i < n; i++) {
@@ -1603,16 +1634,18 @@ function mountNetworkGraph(data) {
       let dx = b.x - a.x;
       let dy = b.y - a.y;
       const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
-      const k = (dist - (l.mutual ? restMutual : restDirected)) * spring * alpha;
+      const rest = l.mutual ? restMutual : restDirected;
+      const edgePull = l.mutual ? 2.35 : 1;
+      const k = (dist - rest) * spring * alpha * edgePull;
       dx = (dx / dist) * k;
       dy = (dy / dist) * k;
       if (a.fx == null) {
-        a.vx += dx;
-        a.vy += dy;
+        a.vx += dx * a.pull;
+        a.vy += dy * a.pull;
       }
       if (b.fx == null) {
-        b.vx -= dx;
-        b.vy -= dy;
+        b.vx -= dx * b.pull;
+        b.vy -= dy * b.pull;
       }
     }
     for (const node of nodes) {
@@ -1631,6 +1664,7 @@ function mountNetworkGraph(data) {
       node.y += node.vy;
     }
     }
+    stepHighlights(dt);
     draw();
     raf = requestAnimationFrame(tick);
   }

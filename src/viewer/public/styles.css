@@ -340,6 +340,7 @@ select { width: auto; min-width: 120px; }
   font-size: calc(var(--node-size, 36px) * 0.38);
   pointer-events: none;
   box-shadow: 0 0 0 2px var(--stage), 0 0 0 3px var(--line);
+  transition: box-shadow 220ms ease;
 }
 .network-node img {
   pointer-events: none;
@@ -351,7 +352,7 @@ select { width: auto; min-width: 120px; }
   left: 50%;
   top: calc(100% + 4px);
   transform: translateX(-50%);
-  display: none;
+  display: block;
   max-width: 9.5em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -361,9 +362,11 @@ select { width: auto; min-width: 120px; }
   color: var(--text);
   text-shadow: 0 0 4px var(--stage), 0 1px 8px var(--stage);
   pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
 }
 .network-node.is-label .network-node-name {
-  display: block;
+  visibility: visible;
 }
 .network-node-name:empty {
   display: none !important;
@@ -391,10 +394,6 @@ select { width: auto; min-width: 120px; }
   min-height: 32px;
   padding: 4px 10px;
   font-size: 12px;
-}
-.network-node.is-dim {
-  opacity: 0.16;
-  filter: grayscale(0.35);
 }
 .network-node.is-related .avatar {
   box-shadow: 0 0 0 2px var(--stage), 0 0 0 3px var(--accent);
