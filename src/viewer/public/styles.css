@@ -413,7 +413,13 @@ select { width: auto; min-width: 120px; }
   vertical-align: middle;
 }
 .network-swatch.is-mutual { background: var(--accent); }
-.network-swatch.is-directed { background: var(--faint); }
+.network-swatch.is-directed {
+  width: 16px;
+  height: 8px;
+  border-radius: 0;
+  background: var(--faint);
+  clip-path: polygon(0 32%, 58% 32%, 58% 0, 100% 50%, 58% 100%, 58% 68%, 0 68%);
+}
 .network-tip[hidden] {
   display: none !important;
 }

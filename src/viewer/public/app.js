@@ -1234,7 +1234,7 @@ function renderNetwork(data) {
     <div class="network-nodes" id="network-nodes"></div>
     <div class="network-legend">
       <span class="network-swatch is-mutual"></span>相互
-      <span class="network-swatch is-directed"></span>一方通行
+      <span class="network-swatch is-directed"></span>一方通行（矢印の先がフォロー先）
       <span>ドラッグで移動 · ホイールで拡大 · クリックでプロフィール</span>
       <button type="button" class="text-btn network-sim-btn" id="network-sim-toggle">位置を止める</button>
     </div>
@@ -1427,6 +1427,16 @@ function mountNetworkGraph(data) {
     }
   }
 
+  function drawArrowhead(ctx, tipX, tipY, ux, uy, size) {
+    const aw = size * 0.58;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(tipX - ux * size - uy * aw, tipY - uy * size + ux * aw);
+    ctx.lineTo(tipX - ux * size + uy * aw, tipY - uy * size - ux * aw);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   function draw() {
     const ctx = cnv.getContext('2d');
     if (!ctx) return;
@@ -1437,6 +1447,8 @@ function mountNetworkGraph(data) {
     ctx.save();
     ctx.translate(width / 2 + cam.x, height / 2 + cam.y);
     ctx.scale(cam.k, cam.k);
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
     const edgeFade = Math.max(0.08, 0.28 - links.length / 9000);
     for (const l of links) {
       const baseA = l.mutual ? 0.5 : edgeFade;
@@ -1445,13 +1457,37 @@ function mountNetworkGraph(data) {
       const baseW = (l.mutual ? 1.6 : 0.8) / cam.k;
       const dimW = 0.6 / cam.k;
       const hiW = 2.8 / cam.k;
-      ctx.beginPath();
-      ctx.moveTo(l.source.x, l.source.y);
-      ctx.lineTo(l.target.x, l.target.y);
-      ctx.strokeStyle = l.mutual || l.hl > 0.02 ? accent : faint;
-      ctx.lineWidth = lerp(lerp(baseW, dimW, focusAmt), hiW, l.hl);
+      const color = l.mutual || l.hl > 0.02 ? accent : faint;
+      const widthW = lerp(lerp(baseW, dimW, focusAmt), hiW, l.hl);
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = widthW;
       ctx.globalAlpha = lerp(lerp(baseA, dimA, focusAmt), hiA, l.hl);
+
+      const dx = l.target.x - l.source.x;
+      const dy = l.target.y - l.source.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const r1 = nodeR(l.source) + 1.2;
+      const r2 = nodeR(l.target) + 1.2;
+      const room = dist - r1 - r2;
+      const showArrow = !l.mutual && room > 8;
+      const ah = showArrow ? Math.min(room * 0.32, 11 / cam.k) : 0;
+      const start = Math.min(r1, dist * 0.35);
+      const endPad = Math.min(r2, dist * 0.35);
+      const x1 = l.source.x + ux * start;
+      const y1 = l.source.y + uy * start;
+      const tipX = l.target.x - ux * endPad;
+      const tipY = l.target.y - uy * endPad;
+      const x2 = showArrow ? tipX - ux * ah * 0.7 : tipX;
+      const y2 = showArrow ? tipY - uy * ah * 0.7 : tipY;
+
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
       ctx.stroke();
+      if (showArrow && ah > 3 / cam.k) drawArrowhead(ctx, tipX, tipY, ux, uy, ah);
     }
     ctx.restore();
     layoutNodes();
