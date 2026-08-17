@@ -1320,8 +1320,13 @@ function mountNetworkGraph(data) {
     return lerp(7, 32, t) * sizeMul();
   }
 
+  function focusNode() {
+    return hover || dragNode;
+  }
+
   function isNeighbor(n) {
-    return !!(hover && n !== hover && neighbors.get(hover.id)?.has(n));
+    const focus = focusNode();
+    return !!(focus && n !== focus && neighbors.get(focus.id)?.has(n));
   }
 
   function shouldShowLabel(n) {
@@ -1387,7 +1392,7 @@ function mountNetworkGraph(data) {
       el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
       el.classList.toggle('is-hover', n === hover || n === dragNode);
       el.classList.toggle('is-related', isNeighbor(n));
-      el.classList.toggle('is-dim', !!(hover && n !== hover && !isNeighbor(n)));
+      el.classList.toggle('is-dim', !!(focusNode() && n !== hover && n !== dragNode && !isNeighbor(n)));
       el.classList.toggle('is-label', shouldShowLabel(n));
     }
   }
@@ -1403,7 +1408,7 @@ function mountNetworkGraph(data) {
     ctx.translate(width / 2 + cam.x, height / 2 + cam.y);
     ctx.scale(cam.k, cam.k);
     const edgeFade = Math.max(0.08, 0.28 - links.length / 9000);
-    const focus = hover || dragNode;
+    const focus = focusNode();
     for (const l of links) {
       const related = focus && (l.source === focus || l.target === focus);
       ctx.beginPath();

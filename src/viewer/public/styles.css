@@ -346,9 +346,6 @@ select { width: auto; min-width: 120px; }
   -webkit-user-drag: none;
   user-select: none;
 }
-.network-node.is-hover .avatar {
-  box-shadow: 0 0 0 2px var(--stage), 0 0 0 3px var(--ok);
-}
 .network-node-name {
   position: absolute;
   left: 50%;
@@ -399,9 +396,11 @@ select { width: auto; min-width: 120px; }
   opacity: 0.16;
   filter: grayscale(0.35);
 }
-.network-node.is-related .avatar,
-.network-node.is-hover .avatar {
+.network-node.is-related .avatar {
   box-shadow: 0 0 0 2px var(--stage), 0 0 0 3px var(--accent);
+}
+.network-node.is-hover .avatar {
+  box-shadow: 0 0 0 2px var(--stage), 0 0 0 4px var(--ok);
 }
 .network-node.is-related,
 .network-node.is-hover {
