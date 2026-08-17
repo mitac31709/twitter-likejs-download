@@ -262,8 +262,26 @@ function createFollowGraphRepo(dbFactory = getDb) {
       .run(String(message || 'error').slice(0, 500), now, String(accountId));
   }
 
-  function ranking({ limit = 50 } = {}) {
+  function ranking({ limit = 50, by = 'followers' } = {}) {
     const lim = Math.max(1, Math.min(5000, Number(limit) || 50));
+    if (by === 'following') {
+      return db()
+        .prepare(
+          `SELECT
+             k.follower_id AS account_id,
+             COALESCE(MAX(t.username), MAX(k.follower_username)) AS username,
+             COALESCE(MAX(t.name), MAX(k.follower_name)) AS name,
+             COUNT(*) AS following_count,
+             MAX(t.status) AS status,
+             MAX(t.fetched_at) AS fetched_at
+           FROM follow_graph_known_followers k
+           LEFT JOIN follow_graph_targets t ON t.account_id = k.follower_id
+           GROUP BY k.follower_id
+           ORDER BY following_count DESC, username COLLATE NOCASE ASC, k.follower_id ASC
+           LIMIT ?`
+        )
+        .all(lim);
+    }
     return db()
       .prepare(
         `SELECT account_id, username, name, known_count, status, fetched_at

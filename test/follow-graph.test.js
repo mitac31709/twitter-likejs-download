@@ -125,6 +125,12 @@ describe('follow graph repo', () => {
     assert.equal(ranked[0].account_id, '111');
     assert.equal(ranked[0].known_count, 2);
     assert.equal(ranked[1].known_count, 1);
+    const followingRank = repo.ranking({ limit: 10, by: 'following' });
+    assert.equal(followingRank.length, 3);
+    const byId = Object.fromEntries(followingRank.map((r) => [r.account_id, r.following_count]));
+    assert.equal(byId['111'], 1);
+    assert.equal(byId['222'], 1);
+    assert.equal(byId['333'], 1);
     assert.equal(repo.listKnownFollowers('111').length, 2);
     const mutual = repo.network({ mutual: true, limit: 50 });
     assert.equal(mutual.mutual, true);
@@ -169,6 +175,31 @@ describe('follow graph repo', () => {
     assert.equal(oneWay[0].source, '333');
     assert.equal(oneWay[0].target, '222');
     assert.equal(overlay.edges.filter((e) => e.mutual).length, 2);
+  });
+
+  it('ranks by how many circle accounts each person follows', () => {
+    repo.seedFromIds(['111', '222', '333']);
+    repo.markInProgress('111', { reset: true });
+    repo.addFollowers('111', [
+      { accountId: '222', username: 'bob', name: 'Bob' },
+      { accountId: '333', username: 'carol', name: 'Carol' },
+    ]);
+    repo.markDone('111');
+    repo.markInProgress('222', { reset: true });
+    repo.addFollowers('222', [
+      { accountId: '111', username: 'alice', name: 'Alice' },
+      { accountId: '333', username: 'carol', name: 'Carol' },
+    ]);
+    repo.markDone('222');
+    repo.markInProgress('333', { reset: true });
+    repo.addFollowers('333', [{ accountId: '111', username: 'alice', name: 'Alice' }]);
+    repo.markDone('333');
+    const ranked = repo.ranking({ limit: 10, by: 'following' });
+    assert.equal(ranked.map((r) => r.account_id).join(','), '111,333,222');
+    assert.equal(ranked[0].following_count, 2);
+    assert.equal(ranked[1].following_count, 2);
+    assert.equal(ranked[2].following_count, 1);
+    assert.equal(ranked[0].username, 'alice');
   });
 
   it('adds the archive owner at the center with follow edges', () => {

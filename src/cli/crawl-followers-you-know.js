@@ -61,16 +61,30 @@ function parsePositiveInt(arg, min, max, { allowZero = false } = {}) {
   return n;
 }
 
-function printRanking(rows) {
+function printRanking(rows, { title, countKey, empty }) {
   if (!rows.length) {
-    console.log('完了済みの対象がありません。先にクロールしてください。');
+    console.log(empty);
     return;
   }
-  console.log('円内フォロワー数ランキング（FollowersYouKnow）');
+  console.log(title);
   rows.forEach((row, i) => {
     const who = row.username ? `@${row.username}` : row.account_id;
     const name = row.name ? ` ${row.name}` : '';
-    console.log(`${String(i + 1).padStart(3, ' ')}. ${String(row.known_count).padStart(5, ' ')}  ${who}${name}`);
+    console.log(`${String(i + 1).padStart(3, ' ')}. ${String(row[countKey]).padStart(5, ' ')}  ${who}${name}`);
+  });
+}
+
+function printRankings(repo, limit) {
+  printRanking(repo.ranking({ limit, by: 'followers' }), {
+    title: '円内フォロワー数ランキング（この人をフォローしている円内アカウント）',
+    countKey: 'known_count',
+    empty: '完了済みの対象がありません。先にクロールしてください。',
+  });
+  console.log('');
+  printRanking(repo.ranking({ limit, by: 'following' }), {
+    title: '円内フォロー数ランキング（この人がフォローしている円内アカウント）',
+    countKey: 'following_count',
+    empty: '円内フォローの記録がありません。先にクロールしてください。',
   });
 }
 
@@ -130,7 +144,7 @@ async function main() {
     if (args.userId) repo.seedFromIds([args.userId]);
     const countsBefore = seedTargets(repo, ctx);
     if (args.rankOnly) {
-      printRanking(repo.ranking({ limit: args.rankLimit }));
+      printRankings(repo, args.rankLimit);
       const c = repo.counts();
       console.log(`\n進捗: done ${c.done} / ${c.total}  (pending ${c.pending}, error ${c.error})`);
       return;
@@ -149,7 +163,7 @@ async function main() {
     });
     if (!targets.length) {
       console.log('クロール対象がありません。');
-      printRanking(repo.ranking({ limit: args.rankLimit }));
+      printRankings(repo, args.rankLimit);
       return;
     }
 
@@ -187,7 +201,7 @@ async function main() {
     clearStatusPanel();
     const after = repo.counts();
     console.log(`完了: 成功 ${ok}, 失敗 ${failed} / 全体 done ${after.done} / ${after.total}`);
-    printRanking(repo.ranking({ limit: args.rankLimit }));
+    printRankings(repo, args.rankLimit);
   } finally {
     clearStatusPanel();
     ctx.close();
