@@ -40,6 +40,7 @@ function readNetworkSettings() {
       labels,
       dirOut: raw.dirOut !== false,
       dirIn: raw.dirIn !== false,
+      tip: raw.tip === true,
     };
   } catch {
     return { ...NETWORK_LAYOUT_DEFAULTS };
@@ -67,6 +68,8 @@ function syncNetworkControls() {
   const dirIn = $('network-dir-in');
   if (dirOut) dirOut.checked = state.networkDirOut !== false;
   if (dirIn) dirIn.checked = state.networkDirIn !== false;
+  const tipChk = $('network-tip-toggle');
+  if (tipChk) tipChk.checked = state.networkTip === true;
   syncNetworkDirLegend();
 }
 
@@ -85,6 +88,7 @@ function applyNetworkLayoutDefaults() {
   state.networkLabels = NETWORK_LAYOUT_DEFAULTS.labels;
   state.networkDirOut = true;
   state.networkDirIn = true;
+  state.networkTip = false;
   syncNetworkControls();
   kickNetworkLayout();
 }
@@ -103,6 +107,7 @@ function persistNetworkSettings() {
       labels: state.networkLabels,
       dirOut: state.networkDirOut !== false,
       dirIn: state.networkDirIn !== false,
+      tip: state.networkTip === true,
     })
   );
 }
@@ -196,6 +201,7 @@ const state = {
   networkLabels: NETWORK_LAYOUT_DEFAULTS.labels,
   networkDirOut: true,
   networkDirIn: true,
+  networkTip: false,
   networkKick: 0,
   offset: 0,
   rendered: 0,
@@ -237,6 +243,7 @@ const state = {
   state.networkLabels = saved.labels;
   state.networkDirOut = saved.dirOut !== false;
   state.networkDirIn = saved.dirIn !== false;
+  state.networkTip = saved.tip === true;
 }
 
 const $ = (id) => document.getElementById(id);
@@ -1658,7 +1665,7 @@ function mountNetworkGraph(data) {
 
   function showTip(n, sx, sy) {
     if (!tip) return;
-    if (!n || dragNode || panning) {
+    if (!state.networkTip || !n || dragNode || panning) {
       tip.hidden = true;
       return;
     }
@@ -3051,6 +3058,14 @@ function bind() {
   });
   $('network-dir-out').addEventListener('change', (e) => setNetworkDir('out', e.target.checked));
   $('network-dir-in').addEventListener('change', (e) => setNetworkDir('in', e.target.checked));
+  $('network-tip-toggle').addEventListener('change', (e) => {
+    state.networkTip = !!e.target.checked;
+    persistNetworkSettings();
+    if (!state.networkTip) {
+      const tip = $('network-tip');
+      if (tip) tip.hidden = true;
+    }
+  });
   $('network-reset').addEventListener('click', () => applyNetworkLayoutDefaults());
   $('author-q').addEventListener(
     'input',
