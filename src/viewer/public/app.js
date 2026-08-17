@@ -1231,6 +1231,7 @@ function renderNetwork(data) {
       <span class="network-swatch is-mutual"></span>相互
       <span class="network-swatch is-directed"></span>一方通行
       <span>ドラッグで移動 · ホイールで拡大 · クリックでプロフィール</span>
+      <button type="button" class="text-btn network-sim-btn" id="network-sim-toggle">位置を止める</button>
     </div>
     <div class="network-tip" id="network-tip" hidden></div>
   </div>`;
@@ -1267,6 +1268,11 @@ function mountNetworkGraph(data) {
   const links = data.edges
     .map((e) => ({ source: byId.get(e.source), target: byId.get(e.target), mutual: !!e.mutual }))
     .filter((e) => e.source && e.target);
+  const neighbors = new Map(nodes.map((n) => [n.id, new Set()]));
+  for (const l of links) {
+    neighbors.get(l.source.id).add(l.target);
+    neighbors.get(l.target.id).add(l.source);
+  }
 
   const frag = document.createDocumentFragment();
   for (const n of nodes) {
@@ -1292,6 +1298,7 @@ function mountNetworkGraph(data) {
   const cam = { x: 0, y: 0, k: Math.max(0.22, Math.min(0.85, 36 / Math.sqrt(Math.max(nodes.length, 1)))) };
   let raf = 0;
   let running = true;
+  let simulating = true;
   let alpha = 1;
   let hover = null;
   let dragNode = null;
@@ -1300,19 +1307,25 @@ function mountNetworkGraph(data) {
   let moved = 0;
   let ended = false;
 
-  const degrees = nodes.map((n) => n.degree || 0).sort((a, b) => b - a);
-  const autoLabelFloor = Math.max(6, degrees[Math.min(11, degrees.length - 1)] || 6);
+  const degrees = nodes.map((n) => n.degree || 0);
+  const maxDegree = Math.max(1, ...degrees);
+  const autoLabelFloor = Math.max(6, [...degrees].sort((a, b) => b - a)[Math.min(11, degrees.length - 1)] || 6);
 
   function sizeMul() {
-    return lerp(0.38, 1.5, (state.networkNodeSize ?? 38) / 100);
+    return lerp(0.42, 1.45, (state.networkNodeSize ?? 38) / 100);
   }
 
   function nodeR(n) {
-    return (8.5 + Math.sqrt(n.degree || 1) * 1.45) * sizeMul();
+    const t = Math.log1p(n.degree || 0) / Math.log1p(maxDegree);
+    return lerp(7, 32, t) * sizeMul();
+  }
+
+  function isNeighbor(n) {
+    return !!(hover && n !== hover && neighbors.get(hover.id)?.has(n));
   }
 
   function shouldShowLabel(n) {
-    if (n === hover || n === dragNode) return true;
+    if (n === hover || n === dragNode || isNeighbor(n)) return true;
     const mode = state.networkLabels || 'off';
     if (mode === 'off') return false;
     if (mode === 'all') return cam.k >= 0.55 || nodes.length <= 36;
@@ -1367,12 +1380,14 @@ function mountNetworkGraph(data) {
     for (const n of nodes) {
       const el = n.el;
       if (!el) continue;
-      const size = Math.max(16, nodeR(n) * 2 * cam.k);
+      const size = Math.max(8, nodeR(n) * 2 * cam.k);
       const sx = width / 2 + cam.x + n.x * cam.k;
       const sy = height / 2 + cam.y + n.y * cam.k;
       el.style.setProperty('--node-size', `${size}px`);
       el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
       el.classList.toggle('is-hover', n === hover || n === dragNode);
+      el.classList.toggle('is-related', isNeighbor(n));
+      el.classList.toggle('is-dim', !!(hover && n !== hover && !isNeighbor(n)));
       el.classList.toggle('is-label', shouldShowLabel(n));
     }
   }
@@ -1387,14 +1402,22 @@ function mountNetworkGraph(data) {
     ctx.save();
     ctx.translate(width / 2 + cam.x, height / 2 + cam.y);
     ctx.scale(cam.k, cam.k);
-    const edgeFade = Math.max(0.1, 0.34 - links.length / 9000);
+    const edgeFade = Math.max(0.08, 0.28 - links.length / 9000);
+    const focus = hover || dragNode;
     for (const l of links) {
+      const related = focus && (l.source === focus || l.target === focus);
       ctx.beginPath();
       ctx.moveTo(l.source.x, l.source.y);
       ctx.lineTo(l.target.x, l.target.y);
-      ctx.strokeStyle = l.mutual ? accent : faint;
-      ctx.lineWidth = (l.mutual ? 1.6 : 0.8) / cam.k;
-      ctx.globalAlpha = l.mutual ? 0.55 : edgeFade;
+      if (focus && !related) {
+        ctx.strokeStyle = faint;
+        ctx.lineWidth = 0.6 / cam.k;
+        ctx.globalAlpha = 0.05;
+      } else {
+        ctx.strokeStyle = l.mutual ? accent : faint;
+        ctx.lineWidth = (related ? 2.8 : l.mutual ? 1.6 : 0.8) / cam.k;
+        ctx.globalAlpha = related ? 0.95 : l.mutual ? 0.5 : edgeFade;
+      }
       ctx.stroke();
     }
     ctx.restore();
@@ -1512,12 +1535,13 @@ function mountNetworkGraph(data) {
 
   function tick() {
     if (!running) return;
-    if (state.networkKick) {
-      alpha = Math.max(alpha, state.networkKick);
-      state.networkKick = 0;
-    }
-    alpha = dragNode ? Math.max(alpha, 0.28) : Math.max(0.18, alpha * 0.994);
-    const n = nodes.length;
+    if (simulating) {
+      if (state.networkKick) {
+        alpha = Math.max(alpha, state.networkKick);
+        state.networkKick = 0;
+      }
+      alpha = dragNode ? Math.max(alpha, 0.28) : Math.max(0.18, alpha * 0.994);
+      const n = nodes.length;
     const tSpread = (state.networkSpread ?? 78) / 100;
     const tDist = (state.networkLinkDist ?? 72) / 100;
     const tPull = (state.networkLinkPull ?? 16) / 100;
@@ -1601,14 +1625,51 @@ function mountNetworkGraph(data) {
       node.x += node.vx;
       node.y += node.vy;
     }
+    }
     draw();
     raf = requestAnimationFrame(tick);
+  }
+
+  function updateSimButton() {
+    const btn = $('network-sim-toggle');
+    if (!btn) return;
+    btn.textContent = simulating ? '位置を止める' : '位置を動かす';
+    btn.setAttribute('aria-pressed', simulating ? 'false' : 'true');
+  }
+
+  function setSimulating(on) {
+    simulating = on;
+    if (!simulating) {
+      for (const node of nodes) {
+        node.vx = 0;
+        node.vy = 0;
+      }
+    } else {
+      alpha = Math.max(alpha, 0.4);
+    }
+    updateSimButton();
+  }
+
+  function onSimToggle(ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    setSimulating(!simulating);
+  }
+
+  function onToolbarPointer(ev) {
+    ev.stopPropagation();
   }
 
   function onDragStart(ev) {
     ev.preventDefault();
   }
 
+  const simBtn = $('network-sim-toggle');
+  if (simBtn) {
+    simBtn.addEventListener('click', onSimToggle);
+    simBtn.addEventListener('pointerdown', onToolbarPointer);
+    simBtn.addEventListener('pointerup', onToolbarPointer);
+  }
   wrap.addEventListener('pointerdown', onPointerDown);
   wrap.addEventListener('pointermove', onPointerMove);
   wrap.addEventListener('pointerup', onPointerUp);
@@ -1620,6 +1681,7 @@ function mountNetworkGraph(data) {
   const ro = new ResizeObserver(resize);
   ro.observe(wrap);
   resize();
+  updateSimButton();
   raf = requestAnimationFrame(tick);
 
   return () => {
@@ -1627,6 +1689,11 @@ function mountNetworkGraph(data) {
     cancelAnimationFrame(raf);
     hideTip();
     ro.disconnect();
+    if (simBtn) {
+      simBtn.removeEventListener('click', onSimToggle);
+      simBtn.removeEventListener('pointerdown', onToolbarPointer);
+      simBtn.removeEventListener('pointerup', onToolbarPointer);
+    }
     wrap.removeEventListener('pointerdown', onPointerDown);
     wrap.removeEventListener('pointermove', onPointerMove);
     wrap.removeEventListener('pointerup', onPointerUp);
