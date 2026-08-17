@@ -66,6 +66,7 @@ function syncNetworkControls() {
 function kickNetworkLayout() {
   state.networkKick = 0.55;
   persistNetworkSettings();
+  if (typeof state.networkWake === 'function') state.networkWake();
 }
 
 function applyNetworkLayoutDefaults() {
@@ -183,6 +184,7 @@ const state = {
   dashboardBounds: null,
   authors: [],
   networkStop: null,
+  networkWake: null,
   loadMoreObserver: null,
   lightbox: { items: [], index: 0 },
 };
@@ -344,6 +346,7 @@ function stopNetworkSim() {
     state.networkStop();
     state.networkStop = null;
   }
+  state.networkWake = null;
 }
 
 function stopLoadMoreObserver() {
@@ -1314,6 +1317,7 @@ function mountNetworkGraph(data) {
   let ended = false;
   let lastTick = 0;
   let focusAmt = 0;
+  let nodesMoved = true;
 
   const degrees = nodes.map((n) => n.degree || 0);
   const maxDegree = Math.max(1, ...degrees);
@@ -1351,17 +1355,46 @@ function mountNetworkGraph(data) {
 
   function stepHighlights(dt) {
     const focus = focusNode();
-    focusAmt = damp(focusAmt, focus ? 1 : 0, dt, 0.2);
+    const wantFocus = focus ? 1 : 0;
+    focusAmt = snapDamp(focusAmt, wantFocus, dt, 0.2);
     for (const n of nodes) {
-      let target = 0;
-      if (n === focus) target = 1;
-      else if (isNeighbor(n)) target = 0.92;
-      n.hl = damp(n.hl, target, dt, 0.18);
+      const target = n === focus ? 1 : isNeighbor(n) ? 0.92 : 0;
+      n.hl = snapDamp(n.hl, target, dt, 0.18);
     }
     for (const l of links) {
       const related = !!(focus && (l.source === focus || l.target === focus));
-      l.hl = damp(l.hl, related ? 1 : 0, dt, 0.18);
+      l.hl = snapDamp(l.hl, related ? 1 : 0, dt, 0.18);
     }
+  }
+
+  function snapDamp(cur, target, dt, tau) {
+    const next = damp(cur, target, dt, tau);
+    return Math.abs(next - target) < 0.006 ? target : next;
+  }
+
+  function highlightsBusy() {
+    const focus = focusNode();
+    if (focusAmt !== (focus ? 1 : 0)) return true;
+    for (const n of nodes) {
+      const target = n === focus ? 1 : isNeighbor(n) ? 0.92 : 0;
+      if (n.hl !== target) return true;
+    }
+    for (const l of links) {
+      const related = !!(focus && (l.source === focus || l.target === focus));
+      if (l.hl !== (related ? 1 : 0)) return true;
+    }
+    return false;
+  }
+
+  function startLoop() {
+    if (!running || raf) return;
+    lastTick = 0;
+    raf = requestAnimationFrame(tick);
+  }
+
+  function wake() {
+    nodesMoved = true;
+    startLoop();
   }
 
   function worldFromEvent(ev) {
@@ -1404,6 +1437,7 @@ function mountNetworkGraph(data) {
     cnv.height = Math.round(height * dpr);
     cnv.style.width = `${width}px`;
     cnv.style.height = `${height}px`;
+    nodesMoved = true;
     draw();
   }
 
@@ -1411,11 +1445,13 @@ function mountNetworkGraph(data) {
     for (const n of nodes) {
       const el = n.el;
       if (!el) continue;
-      const size = Math.max(8, nodeR(n) * 2 * cam.k);
-      const sx = width / 2 + cam.x + n.x * cam.k;
-      const sy = height / 2 + cam.y + n.y * cam.k;
-      el.style.setProperty('--node-size', `${size}px`);
-      el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
+      if (nodesMoved) {
+        const size = Math.max(8, nodeR(n) * 2 * cam.k);
+        const sx = width / 2 + cam.x + n.x * cam.k;
+        const sy = height / 2 + cam.y + n.y * cam.k;
+        el.style.setProperty('--node-size', `${size}px`);
+        el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
+      }
       const dim = focusAmt * (1 - n.hl);
       el.style.opacity = String(lerp(1, 0.16, dim));
       el.style.filter = dim > 0.002 ? `grayscale(${(0.35 * dim).toFixed(3)})` : '';
@@ -1425,6 +1461,7 @@ function mountNetworkGraph(data) {
       el.classList.toggle('is-label', nameOn > 0.04);
       if (n.nameEl) n.nameEl.style.opacity = String(nameOn);
     }
+    if (!simulating && !dragNode && !panning) nodesMoved = false;
   }
 
   function drawArrowhead(ctx, tipX, tipY, ux, uy, size) {
@@ -1540,6 +1577,7 @@ function mountNetworkGraph(data) {
       /* ignore */
     }
     ev.preventDefault();
+    if (!simulating) startLoop();
   }
 
   function onPointerMove(ev) {
@@ -1559,14 +1597,20 @@ function mountNetworkGraph(data) {
         cam.y += dy;
       }
       hideTip();
+      nodesMoved = true;
       draw();
       return;
     }
-    hover = nodeFromEvent(ev) || hit(w.x, w.y);
+    const next = nodeFromEvent(ev) || hit(w.x, w.y);
     wrap.style.cursor = 'grab';
+    if (next === hover) {
+      if (hover) showTip(hover, w.sx, w.sy);
+      return;
+    }
+    hover = next;
     if (hover) showTip(hover, w.sx, w.sy);
-    else hideTip();
-    draw();
+    else if (tip) tip.hidden = true;
+    if (!simulating) startLoop();
   }
 
   function onPointerUp() {
@@ -1584,12 +1628,13 @@ function mountNetworkGraph(data) {
     wrap.classList.remove('is-dragging');
     wrap.style.cursor = 'grab';
     hideTip();
+    if (!simulating) startLoop();
   }
 
   function onPointerLeave() {
     if (dragNode || panning) return;
     hideTip();
-    draw();
+    if (!simulating) startLoop();
   }
 
   function onWheel(ev) {
@@ -1599,15 +1644,20 @@ function mountNetworkGraph(data) {
     cam.x = w.sx - width / 2 - w.x * next;
     cam.y = w.sy - height / 2 - w.y * next;
     cam.k = next;
+    nodesMoved = true;
     draw();
   }
 
   function tick(now) {
-    if (!running) return;
+    if (!running) {
+      raf = 0;
+      return;
+    }
     const t = typeof now === 'number' ? now : performance.now();
     const dt = lastTick ? Math.min(0.05, (t - lastTick) / 1000) : 0.016;
     lastTick = t;
     if (simulating) {
+      nodesMoved = true;
       if (state.networkKick) {
         alpha = Math.max(alpha, state.networkKick);
         state.networkKick = 0;
@@ -1702,7 +1752,8 @@ function mountNetworkGraph(data) {
     }
     stepHighlights(dt);
     draw();
-    raf = requestAnimationFrame(tick);
+    if (simulating || highlightsBusy()) raf = requestAnimationFrame(tick);
+    else raf = 0;
   }
 
   function updateSimButton() {
@@ -1723,6 +1774,7 @@ function mountNetworkGraph(data) {
       alpha = Math.max(alpha, 0.4);
     }
     updateSimButton();
+    startLoop();
   }
 
   function onSimToggle(ev) {
@@ -1757,11 +1809,14 @@ function mountNetworkGraph(data) {
   ro.observe(wrap);
   resize();
   updateSimButton();
+  state.networkWake = wake;
   raf = requestAnimationFrame(tick);
 
   return () => {
     running = false;
     cancelAnimationFrame(raf);
+    raf = 0;
+    if (state.networkWake === wake) state.networkWake = null;
     hideTip();
     ro.disconnect();
     if (simBtn) {
@@ -2826,6 +2881,7 @@ function bind() {
     const v = e.target.value;
     state.networkLabels = v === 'auto' || v === 'more' || v === 'all' ? v : 'off';
     persistNetworkSettings();
+    if (typeof state.networkWake === 'function') state.networkWake();
   });
   $('network-reset').addEventListener('click', () => applyNetworkLayoutDefaults());
   $('author-q').addEventListener(
