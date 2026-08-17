@@ -171,6 +171,29 @@ describe('follow graph repo', () => {
     assert.equal(overlay.edges.filter((e) => e.mutual).length, 2);
   });
 
+  it('adds the archive owner at the center with follow edges', () => {
+    db.prepare(`INSERT INTO archive_meta (key, value_json, updated_at) VALUES ('archive', ?, 't')`).run(
+      JSON.stringify({ account: { accountId: '1', username: 'me', accountDisplayName: 'Me' } })
+    );
+    repo.seedFromFollowing();
+    repo.markInProgress('111', { reset: true });
+    repo.addFollowers('111', [{ accountId: '222', username: 'bob', name: 'Bob' }]);
+    repo.markDone('111');
+    repo.markInProgress('222', { reset: true });
+    repo.addFollowers('222', [{ accountId: '111', username: 'alice', name: 'Alice' }]);
+    repo.markDone('222');
+    const net = repo.network({ mutual: true, limit: 50 });
+    const me = net.nodes.find((n) => n.is_self);
+    assert.ok(me);
+    assert.equal(me.id, '1');
+    assert.equal(me.username, 'me');
+    assert.equal(net.self.id, '1');
+    const ego = net.edges.filter((e) => e.ego);
+    assert.equal(ego.length, 2);
+    assert.ok(ego.every((e) => e.source === '1' && !e.mutual));
+    assert.equal(net.nodes.length, 3);
+  });
+
   it('falls back to directed edges when no mutual pairs exist', () => {
     repo.seedFromFollowing();
     repo.markInProgress('111', { reset: true });

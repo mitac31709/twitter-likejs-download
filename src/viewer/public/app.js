@@ -14,7 +14,6 @@ const NETWORK_LAYOUT_DEFAULTS = {
   spread: 78,
   linkDist: 72,
   linkPull: 16,
-  gravity: 8,
   nodeSize: 38,
   labels: 'off',
 };
@@ -35,7 +34,6 @@ function readNetworkSettings() {
       spread: clampNum(raw.spread, 0, 100, NETWORK_LAYOUT_DEFAULTS.spread),
       linkDist: clampNum(raw.linkDist, 0, 100, NETWORK_LAYOUT_DEFAULTS.linkDist),
       linkPull: clampNum(raw.linkPull, 0, 100, NETWORK_LAYOUT_DEFAULTS.linkPull),
-      gravity: clampNum(raw.gravity, 0, 100, NETWORK_LAYOUT_DEFAULTS.gravity),
       nodeSize: clampNum(raw.nodeSize, 0, 100, NETWORK_LAYOUT_DEFAULTS.nodeSize),
       labels,
       dirOut: raw.dirOut !== false,
@@ -62,7 +60,6 @@ function syncNetworkControls() {
   setVal('network-spread', state.networkSpread);
   setVal('network-link-dist', state.networkLinkDist);
   setVal('network-link-pull', state.networkLinkPull);
-  setVal('network-gravity', state.networkGravity);
   setVal('network-node-size', state.networkNodeSize);
   setVal('network-labels', state.networkLabels);
   const dirOut = $('network-dir-out');
@@ -89,7 +86,6 @@ function applyNetworkLayoutDefaults() {
   state.networkSpread = NETWORK_LAYOUT_DEFAULTS.spread;
   state.networkLinkDist = NETWORK_LAYOUT_DEFAULTS.linkDist;
   state.networkLinkPull = NETWORK_LAYOUT_DEFAULTS.linkPull;
-  state.networkGravity = NETWORK_LAYOUT_DEFAULTS.gravity;
   state.networkNodeSize = NETWORK_LAYOUT_DEFAULTS.nodeSize;
   state.networkLabels = NETWORK_LAYOUT_DEFAULTS.labels;
   state.networkDirOut = true;
@@ -108,7 +104,6 @@ function persistNetworkSettings() {
       spread: state.networkSpread,
       linkDist: state.networkLinkDist,
       linkPull: state.networkLinkPull,
-      gravity: state.networkGravity,
       nodeSize: state.networkNodeSize,
       labels: state.networkLabels,
       dirOut: state.networkDirOut !== false,
@@ -203,7 +198,6 @@ const state = {
   networkSpread: NETWORK_LAYOUT_DEFAULTS.spread,
   networkLinkDist: NETWORK_LAYOUT_DEFAULTS.linkDist,
   networkLinkPull: NETWORK_LAYOUT_DEFAULTS.linkPull,
-  networkGravity: NETWORK_LAYOUT_DEFAULTS.gravity,
   networkNodeSize: NETWORK_LAYOUT_DEFAULTS.nodeSize,
   networkLabels: NETWORK_LAYOUT_DEFAULTS.labels,
   networkDirOut: true,
@@ -246,7 +240,6 @@ const state = {
   state.networkSpread = saved.spread;
   state.networkLinkDist = saved.linkDist;
   state.networkLinkPull = saved.linkPull;
-  state.networkGravity = saved.gravity;
   state.networkNodeSize = saved.nodeSize;
   state.networkLabels = saved.labels;
   state.networkDirOut = saved.dirOut !== false;
@@ -1294,6 +1287,7 @@ function renderNetwork(data) {
     <div class="network-nodes" id="network-nodes"></div>
     <div class="network-legend">
       <span class="network-swatch is-mutual"></span>相互
+      ${data.self ? '<span class="network-swatch is-self"></span>自分' : ''}
       <button type="button" class="text-btn network-dir-btn" id="network-legend-dir-out" aria-pressed="true">→ フォローしている</button>
       <button type="button" class="text-btn network-dir-btn" id="network-legend-dir-in" aria-pressed="true">← フォローされている</button>
       <span>ドラッグで移動 · ホイールで拡大 · クリックでプロフィール</span>
@@ -1310,6 +1304,13 @@ function cssVar(name, fallback) {
 }
 
 function networkDisplayName(n) {
+  if (n && n.is_self) {
+    const name = String(n.name || '').trim();
+    if (name && !/^\d+$/.test(name)) return name;
+    const username = String(n.username || '').trim();
+    if (username && !/^\d+$/.test(username)) return username;
+    return '自分';
+  }
   const name = String(n && n.name ? n.name : '').trim();
   if (name && !/^\d+$/.test(name)) return name;
   const username = String(n && n.username ? n.username : '').trim();
@@ -1328,14 +1329,30 @@ function mountNetworkGraph(data) {
     const count = Math.max(data.nodes.length, 1);
     const ang = (i / count) * Math.PI * 2;
     const r = 320 + Math.sqrt(count) * 56 + (i % 19) * 28;
-    return { ...n, x: Math.cos(ang) * r, y: Math.sin(ang) * r, vx: 0, vy: 0, fx: null, fy: null, el: null, hl: 0 };
+    return { ...n, x: Math.cos(ang) * r, y: Math.sin(ang) * r, vx: 0, vy: 0, fx: n.is_self ? 0 : null, fy: n.is_self ? 0 : null, el: null, hl: 0 };
   });
+  for (const n of nodes) {
+    if (!n.is_self) continue;
+    n.x = 0;
+    n.y = 0;
+    n.fx = 0;
+    n.fy = 0;
+  }
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const links = data.edges
-    .map((e) => ({ source: byId.get(e.source), target: byId.get(e.target), mutual: !!e.mutual, hl: 0 }))
+    .map((e) => ({
+      source: byId.get(e.source),
+      target: byId.get(e.target),
+      mutual: !!e.mutual,
+      ego: !!e.ego,
+      hl: 0,
+    }))
     .filter((e) => e.source && e.target);
   const overlayDirected = !!(data.mutual && data.include_directed);
-  const layoutLinks = overlayDirected ? links.filter((l) => l.mutual) : links;
+  const hasSelf = nodes.some((n) => n.is_self);
+  const layoutLinks = overlayDirected
+    ? links.filter((l) => l.mutual || l.ego || l.source.is_self || l.target.is_self)
+    : links;
   const outOf = new Map(nodes.map((n) => [n.id, new Set()]));
   const inTo = new Map(nodes.map((n) => [n.id, new Set()]));
   const mutualOf = new Map(nodes.map((n) => [n.id, new Set()]));
@@ -1378,6 +1395,7 @@ function mountNetworkGraph(data) {
   let alpha = 1;
   let hover = null;
   let dragNode = null;
+  let pressNode = null;
   let panning = false;
   let lastPtr = null;
   let moved = 0;
@@ -1388,8 +1406,8 @@ function mountNetworkGraph(data) {
   let userCam = false;
   let ego = null;
 
-  const degrees = nodes.map((n) => n.degree || 0);
-  const maxDegree = Math.max(1, ...degrees);
+  const degrees = nodes.filter((n) => !n.is_self).map((n) => n.degree || 0);
+  const maxDegree = Math.max(1, ...(degrees.length ? degrees : [1]));
   const autoLabelFloor = Math.max(6, [...degrees].sort((a, b) => b - a)[Math.min(11, degrees.length - 1)] || 6);
   for (const n of nodes) {
     const t = Math.log1p(n.degree || 0) / Math.log1p(maxDegree);
@@ -1401,6 +1419,7 @@ function mountNetworkGraph(data) {
   }
 
   function nodeR(n) {
+    if (n.is_self) return lerp(12, 20, 0.7) * sizeMul();
     const t = Math.log1p(n.degree || 0) / Math.log1p(maxDegree);
     return lerp(7, 32, t) * sizeMul();
   }
@@ -1486,6 +1505,7 @@ function mountNetworkGraph(data) {
   }
 
   function labelByMode(n) {
+    if (n.is_self) return true;
     const mode = state.networkLabels || 'off';
     if (mode === 'off') return false;
     if (mode === 'all') return cam.k >= 0.55 || nodes.length <= 36;
@@ -1596,6 +1616,7 @@ function mountNetworkGraph(data) {
       const dim = focusAmt * (1 - n.hl);
       el.style.opacity = String(lerp(1, 0.16, dim));
       el.style.filter = dim > 0.002 ? `grayscale(${(0.35 * dim).toFixed(3)})` : '';
+      el.classList.toggle('is-self', !!n.is_self);
       el.classList.toggle('is-hover', n === hover || n === dragNode);
       el.classList.toggle('is-related', isNeighbor(n));
       const nameOn = Math.max(n.hl, labelByMode(n) ? 1 : 0);
@@ -1703,14 +1724,16 @@ function mountNetworkGraph(data) {
     const w = worldFromEvent(ev);
     const n = nodeFromEvent(ev) || hit(w.x, w.y);
     moved = 0;
+    pressNode = n;
     lastPtr = { x: ev.clientX, y: ev.clientY };
-    if (n) {
+    if (n && !n.is_self) {
       dragNode = n;
       ego = n;
       n.fx = n.x;
       n.fy = n.y;
       alpha = Math.max(alpha, 0.28);
     } else {
+      if (n && n.is_self) ego = n;
       panning = true;
     }
     wrap.classList.add('is-dragging');
@@ -1762,13 +1785,14 @@ function mountNetworkGraph(data) {
   function onPointerUp() {
     if (ended) return;
     ended = true;
-    const clicked = dragNode;
+    const clicked = pressNode;
     if (clicked && moved < 8 && clicked.username) openAuthor(clicked.username);
     if (dragNode) {
       dragNode.fx = null;
       dragNode.fy = null;
     }
     dragNode = null;
+    pressNode = null;
     panning = false;
     lastPtr = null;
     wrap.classList.remove('is-dragging');
@@ -1815,12 +1839,12 @@ function mountNetworkGraph(data) {
     const tSpread = (state.networkSpread ?? 78) / 100;
     const tDist = (state.networkLinkDist ?? 72) / 100;
     const tPull = (state.networkLinkPull ?? 16) / 100;
-    const tGrav = (state.networkGravity ?? 8) / 100;
     const charge = (7200 + Math.min(n, 400) * 22) * lerp(0.25, 2.6, tSpread);
     const restMutual = (300 + Math.sqrt(n) * 16) * lerp(0.45, 2.4, tDist);
     const restDirected = restMutual * 1.32;
+    const restEgo = restMutual * 1.72;
     const spring = lerp(0.00035, 0.0055, tPull);
-    const grav = lerp(0, 0.0028, tGrav);
+    const grav = hasSelf ? 0 : 0.00022;
     for (let i = 0; i < n; i++) {
       const a = nodes[i];
       for (let j = i + 1; j < n; j++) {
@@ -1868,8 +1892,8 @@ function mountNetworkGraph(data) {
       let dx = b.x - a.x;
       let dy = b.y - a.y;
       const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
-      const rest = l.mutual ? restMutual : restDirected;
-      const edgePull = l.mutual ? 2.35 : 1;
+      const rest = l.ego ? restEgo : l.mutual ? restMutual : restDirected;
+      const edgePull = l.ego ? 0.72 : l.mutual ? 2.35 : 1;
       const k = (dist - rest) * spring * alpha * edgePull;
       dx = (dx / dist) * k;
       dy = (dy / dist) * k;
@@ -3063,7 +3087,6 @@ function bind() {
   bindLayoutSlider('network-spread', 'networkSpread');
   bindLayoutSlider('network-link-dist', 'networkLinkDist');
   bindLayoutSlider('network-link-pull', 'networkLinkPull');
-  bindLayoutSlider('network-gravity', 'networkGravity');
   bindLayoutSlider('network-node-size', 'networkNodeSize');
   $('network-labels').addEventListener('change', (e) => {
     const v = e.target.value;

@@ -412,6 +412,12 @@ select { width: auto; min-width: 120px; }
 .network-node.is-hover {
   z-index: 3;
 }
+.network-node.is-self {
+  z-index: 5;
+}
+.network-node.is-self .avatar {
+  box-shadow: 0 0 0 2px var(--stage), 0 0 0 4px var(--ok);
+}
 .network-swatch {
   width: 14px;
   height: 3px;
@@ -420,6 +426,7 @@ select { width: auto; min-width: 120px; }
   vertical-align: middle;
 }
 .network-swatch.is-mutual { background: var(--accent); }
+.network-swatch.is-self { background: var(--ok); }
 .network-swatch.is-directed {
   width: 16px;
   height: 8px;

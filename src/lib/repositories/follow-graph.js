@@ -286,6 +286,89 @@ function createFollowGraphRepo(dbFactory = getDb) {
       .all(String(targetId));
   }
 
+  function readSelfAccount() {
+    if (!hasTable('archive_meta')) return null;
+    const row = db().prepare(`SELECT value_json FROM archive_meta WHERE key = 'archive'`).get();
+    if (!row || !row.value_json) return null;
+    let meta;
+    try {
+      meta = JSON.parse(row.value_json);
+    } catch {
+      return null;
+    }
+    const account = (meta && meta.account) || {};
+    const profile = (meta && meta.profile) || {};
+    const id = String(account.accountId || account.account_id || '').trim();
+    if (!id) return null;
+    return {
+      id,
+      username: account.username || null,
+      name: account.accountDisplayName || account.displayName || account.username || null,
+      profile_image_url: profile.avatarMediaUrl || profile.avatar_media_url || null,
+    };
+  }
+
+  function accountIdSet(table) {
+    if (!hasTable(table)) return new Set();
+    return new Set(db().prepare(`SELECT account_id FROM ${table}`).all().map((r) => String(r.account_id)));
+  }
+
+  function attachSelfNode(nodes, edges) {
+    const self = readSelfAccount();
+    if (!self) return { nodes, edges, self: null };
+    let selfNode = nodes.find((n) => n.id === self.id);
+    if (!selfNode) {
+      selfNode = {
+        id: self.id,
+        username: self.username,
+        name: self.name,
+        profile_image_url: self.profile_image_url,
+        degree: 0,
+        known_count: 0,
+        status: null,
+        is_self: true,
+      };
+      nodes = [selfNode, ...nodes];
+    } else {
+      selfNode.is_self = true;
+      if (!selfNode.username && self.username) selfNode.username = self.username;
+      if (!selfNode.name && self.name) selfNode.name = self.name;
+      if (!selfNode.profile_image_url && self.profile_image_url) {
+        selfNode.profile_image_url = self.profile_image_url;
+      }
+    }
+    const following = accountIdSet('archive_following');
+    const followers = accountIdSet('archive_followers');
+    const pairKeys = new Set();
+    for (const e of edges) {
+      pairKeys.add(`${e.source}\t${e.target}`);
+      pairKeys.add(`${e.target}\t${e.source}`);
+    }
+    let egoCount = 0;
+    for (const n of nodes) {
+      if (n.id === self.id) continue;
+      const iFollow = following.has(n.id);
+      const theyFollow = followers.has(n.id);
+      if (!iFollow && !theyFollow) continue;
+      if (pairKeys.has(`${self.id}\t${n.id}`)) {
+        egoCount += 1;
+        continue;
+      }
+      const mutual = iFollow && theyFollow;
+      if (mutual) {
+        edges.push({ source: self.id, target: n.id, mutual: true, ego: true });
+      } else if (iFollow) {
+        edges.push({ source: self.id, target: n.id, mutual: false, ego: true });
+      } else {
+        edges.push({ source: n.id, target: self.id, mutual: false, ego: true });
+      }
+      pairKeys.add(`${self.id}\t${n.id}`);
+      egoCount += 1;
+    }
+    selfNode.degree = Math.max(selfNode.degree || 0, egoCount);
+    return { nodes, edges, self };
+  }
+
   function network({ mutual = true, limit = 180, minDegree = 1, q = '', includeDirected = false } = {}) {
     const lim = Math.min(800, Math.max(10, Number.parseInt(limit, 10) || 180));
     const minDeg = Math.min(50, Math.max(1, Number.parseInt(minDegree, 10) || 1));
@@ -506,22 +589,27 @@ function createFollowGraphRepo(dbFactory = getDb) {
       };
     });
 
+    const attached = attachSelfNode(nodes, edges);
+
     return {
       ready: true,
       mutual: usedMutual,
       include_directed: wantOverlay,
+      self: attached.self
+        ? { id: attached.self.id, username: attached.self.username, name: attached.self.name }
+        : null,
       fallback,
       truncated,
-      nodes,
-      edges,
+      nodes: attached.nodes,
+      edges: attached.edges,
       stats: {
         targets: stats.total,
         done: stats.done,
         pending: stats.pending,
         directed_edges: directedCount,
         mutual_edges: mutualCount,
-        shown_nodes: nodes.length,
-        shown_edges: edges.length,
+        shown_nodes: attached.nodes.length,
+        shown_edges: attached.edges.length,
       },
     };
   }
