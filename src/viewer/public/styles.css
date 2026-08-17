@@ -212,11 +212,19 @@ select {
 
 .stage {
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--stage);
   border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
+}
+.canvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0;
+  background: var(--bg);
 }
 .toolbar {
   display: flex;
@@ -274,12 +282,6 @@ select { width: auto; min-width: 120px; }
   accent-color: var(--accent);
 }
 
-.canvas {
-  flex: 1;
-  overflow: auto;
-  padding: 0;
-  background: var(--bg);
-}
 .canvas.is-network {
   overflow: hidden;
   position: relative;

@@ -79,6 +79,7 @@ const state = {
   dashboardBounds: null,
   authors: [],
   networkStop: null,
+  loadMoreObserver: null,
   lightbox: { items: [], index: 0 },
 };
 
@@ -229,8 +230,36 @@ function stopNetworkSim() {
   }
 }
 
+function stopLoadMoreObserver() {
+  if (state.loadMoreObserver) {
+    state.loadMoreObserver.disconnect();
+    state.loadMoreObserver = null;
+  }
+}
+
+function bindLoadMoreObserver() {
+  stopLoadMoreObserver();
+  const sentinel = canvas.querySelector('#load-more');
+  if (!sentinel || typeof IntersectionObserver !== 'function') return;
+  state.loadMoreObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting)) loadMore();
+    },
+    { root: canvas, rootMargin: '160px 0px', threshold: 0 }
+  );
+  state.loadMoreObserver.observe(sentinel);
+}
+
+function maybePrefetchMore() {
+  if (state.loading || state.done) return;
+  if (state.view === 'db' || state.view === 'network' || state.view === 'dashboard') return;
+  if (!canvas.querySelector('#load-more')) return;
+  if (canvas.scrollHeight <= canvas.clientHeight + 96) loadMore();
+}
+
 function resetList({ keepProfile = false } = {}) {
   stopNetworkSim();
+  stopLoadMoreObserver();
   canvas.classList.remove('is-network');
   stopNetworkSim();
   state.loadToken += 1;
@@ -370,6 +399,8 @@ async function loadMore() {
     canvas.setAttribute('aria-busy', 'false');
     $('result-count')?.classList.remove('is-busy');
     setLoadMoreStatus(state.done ? (state.items.length ? 'すべて読み込みました' : '') : '下にスクロールで続きを表示');
+    bindLoadMoreObserver();
+    maybePrefetchMore();
   }
 }
 
@@ -1716,6 +1747,8 @@ function appendNewItems() {
   }
   state.rendered = state.items.length;
   bindMediaMeta(canvas);
+  bindLoadMoreObserver();
+  maybePrefetchMore();
 }
 
 function restyleGallery() {
@@ -2463,7 +2496,7 @@ function bind() {
 
   canvas.addEventListener('scroll', () => {
     if (canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 80) loadMore();
-  });
+  }, { passive: true });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {

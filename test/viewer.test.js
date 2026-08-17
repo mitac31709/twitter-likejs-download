@@ -125,6 +125,28 @@ describe('viewer queries', () => {
     assert.equal(filtered.bounds.first_date, all.bounds.first_date);
   });
 
+  it('paginates authors', () => {
+    for (let i = 0; i < 5; i++) {
+      const id = String(1000 + i);
+      db.prepare(
+        `INSERT INTO liked_tweets (tweet_id, sort_order, source, added_at) VALUES (?, ?, ?, ?)`
+      ).run(id, 10 + i, 'test', '2024-01-01T00:00:00.000Z');
+      state.tweets.saveTweetRecord({
+        id,
+        createdAt: '2024-06-01T12:00:00.000Z',
+        description: `tweet ${i}`,
+        author: { username: `user${i}`, name: `User ${i}` },
+        media: [],
+      });
+    }
+    const page1 = queries.listAuthors({ limit: 2, offset: 0 });
+    const page2 = queries.listAuthors({ limit: 2, offset: 2 });
+    assert.equal(page1.items.length, 2);
+    assert.equal(page2.items.length, 2);
+    assert.ok(page1.total >= 5);
+    assert.notEqual(page1.items[0].username, page2.items[0].username);
+  });
+
   it('filters tweets by status, author, search, and media', () => {
     assert.equal(queries.listTweets({ status: 'successful' }).items[0].tweet_id, '100');
     assert.equal(queries.listTweets({ status: 'failed' }).items[0].tweet_id, '300');
