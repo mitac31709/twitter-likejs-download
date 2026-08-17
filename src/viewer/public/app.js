@@ -38,6 +38,8 @@ function readNetworkSettings() {
       gravity: clampNum(raw.gravity, 0, 100, NETWORK_LAYOUT_DEFAULTS.gravity),
       nodeSize: clampNum(raw.nodeSize, 0, 100, NETWORK_LAYOUT_DEFAULTS.nodeSize),
       labels,
+      dirOut: raw.dirOut !== false,
+      dirIn: raw.dirIn !== false,
     };
   } catch {
     return { ...NETWORK_LAYOUT_DEFAULTS };
@@ -61,6 +63,11 @@ function syncNetworkControls() {
   setVal('network-gravity', state.networkGravity);
   setVal('network-node-size', state.networkNodeSize);
   setVal('network-labels', state.networkLabels);
+  const dirOut = $('network-dir-out');
+  const dirIn = $('network-dir-in');
+  if (dirOut) dirOut.checked = state.networkDirOut !== false;
+  if (dirIn) dirIn.checked = state.networkDirIn !== false;
+  syncNetworkDirLegend();
 }
 
 function kickNetworkLayout() {
@@ -76,6 +83,8 @@ function applyNetworkLayoutDefaults() {
   state.networkGravity = NETWORK_LAYOUT_DEFAULTS.gravity;
   state.networkNodeSize = NETWORK_LAYOUT_DEFAULTS.nodeSize;
   state.networkLabels = NETWORK_LAYOUT_DEFAULTS.labels;
+  state.networkDirOut = true;
+  state.networkDirIn = true;
   syncNetworkControls();
   kickNetworkLayout();
 }
@@ -92,8 +101,33 @@ function persistNetworkSettings() {
       gravity: state.networkGravity,
       nodeSize: state.networkNodeSize,
       labels: state.networkLabels,
+      dirOut: state.networkDirOut !== false,
+      dirIn: state.networkDirIn !== false,
     })
   );
+}
+
+function syncNetworkDirLegend() {
+  const outOn = state.networkDirOut !== false;
+  const inOn = state.networkDirIn !== false;
+  const bout = $('network-legend-dir-out');
+  const bin = $('network-legend-dir-in');
+  if (bout) {
+    bout.setAttribute('aria-pressed', outOn ? 'true' : 'false');
+    bout.classList.toggle('is-off', !outOn);
+  }
+  if (bin) {
+    bin.setAttribute('aria-pressed', inOn ? 'true' : 'false');
+    bin.classList.toggle('is-off', !inOn);
+  }
+}
+
+function setNetworkDir(which, on) {
+  if (which === 'out') state.networkDirOut = !!on;
+  else state.networkDirIn = !!on;
+  persistNetworkSettings();
+  syncNetworkControls();
+  if (typeof state.networkWake === 'function') state.networkWake();
 }
 
 function lerp(a, b, t) {
@@ -160,6 +194,8 @@ const state = {
   networkGravity: NETWORK_LAYOUT_DEFAULTS.gravity,
   networkNodeSize: NETWORK_LAYOUT_DEFAULTS.nodeSize,
   networkLabels: NETWORK_LAYOUT_DEFAULTS.labels,
+  networkDirOut: true,
+  networkDirIn: true,
   networkKick: 0,
   offset: 0,
   rendered: 0,
@@ -199,6 +235,8 @@ const state = {
   state.networkGravity = saved.gravity;
   state.networkNodeSize = saved.nodeSize;
   state.networkLabels = saved.labels;
+  state.networkDirOut = saved.dirOut !== false;
+  state.networkDirIn = saved.dirIn !== false;
 }
 
 const $ = (id) => document.getElementById(id);
@@ -1237,7 +1275,8 @@ function renderNetwork(data) {
     <div class="network-nodes" id="network-nodes"></div>
     <div class="network-legend">
       <span class="network-swatch is-mutual"></span>相互
-      <span class="network-swatch is-directed"></span>一方通行（矢印の先がフォロー先）
+      <button type="button" class="text-btn network-dir-btn" id="network-legend-dir-out" aria-pressed="true">→ フォローしている</button>
+      <button type="button" class="text-btn network-dir-btn" id="network-legend-dir-in" aria-pressed="true">← フォローされている</button>
       <span>ドラッグで移動 · ホイールで拡大 · クリックでプロフィール</span>
       <button type="button" class="text-btn network-sim-btn" id="network-sim-toggle">位置を止める</button>
     </div>
@@ -1276,10 +1315,17 @@ function mountNetworkGraph(data) {
   const links = data.edges
     .map((e) => ({ source: byId.get(e.source), target: byId.get(e.target), mutual: !!e.mutual, hl: 0 }))
     .filter((e) => e.source && e.target);
-  const neighbors = new Map(nodes.map((n) => [n.id, new Set()]));
+  const outOf = new Map(nodes.map((n) => [n.id, new Set()]));
+  const inTo = new Map(nodes.map((n) => [n.id, new Set()]));
+  const mutualOf = new Map(nodes.map((n) => [n.id, new Set()]));
   for (const l of links) {
-    neighbors.get(l.source.id).add(l.target);
-    neighbors.get(l.target.id).add(l.source);
+    if (l.mutual) {
+      mutualOf.get(l.source.id).add(l.target);
+      mutualOf.get(l.target.id).add(l.source);
+    } else {
+      outOf.get(l.source.id).add(l.target);
+      inTo.get(l.target.id).add(l.source);
+    }
   }
 
   const frag = document.createDocumentFragment();
@@ -1319,6 +1365,7 @@ function mountNetworkGraph(data) {
   let focusAmt = 0;
   let nodesMoved = true;
   let userCam = false;
+  let ego = null;
 
   const degrees = nodes.map((n) => n.degree || 0);
   const maxDegree = Math.max(1, ...degrees);
@@ -1386,9 +1433,35 @@ function mountNetworkGraph(data) {
     return hover || dragNode;
   }
 
+  function dirOutOn() {
+    return state.networkDirOut !== false;
+  }
+
+  function dirInOn() {
+    return state.networkDirIn !== false;
+  }
+
+  function dirRef() {
+    return focusNode() || ego;
+  }
+
+  function linkVisible(l) {
+    if (l.mutual) return true;
+    if (!dirOutOn() && !dirInOn()) return false;
+    const ref = dirRef();
+    if (!ref) return true;
+    if (l.source === ref) return dirOutOn();
+    if (l.target === ref) return dirInOn();
+    return true;
+  }
+
   function isNeighbor(n) {
     const focus = focusNode();
-    return !!(focus && n !== focus && neighbors.get(focus.id)?.has(n));
+    if (!focus || n === focus) return false;
+    if (mutualOf.get(focus.id)?.has(n)) return true;
+    if (dirOutOn() && outOf.get(focus.id)?.has(n)) return true;
+    if (dirInOn() && inTo.get(focus.id)?.has(n)) return true;
+    return false;
   }
 
   function labelByMode(n) {
@@ -1408,7 +1481,7 @@ function mountNetworkGraph(data) {
       n.hl = snapDamp(n.hl, target, dt, 0.18);
     }
     for (const l of links) {
-      const related = !!(focus && (l.source === focus || l.target === focus));
+      const related = !!(focus && linkVisible(l) && (l.source === focus || l.target === focus));
       l.hl = snapDamp(l.hl, related ? 1 : 0, dt, 0.18);
     }
   }
@@ -1426,7 +1499,7 @@ function mountNetworkGraph(data) {
       if (n.hl !== target) return true;
     }
     for (const l of links) {
-      const related = !!(focus && (l.source === focus || l.target === focus));
+      const related = !!(focus && linkVisible(l) && (l.source === focus || l.target === focus));
       if (l.hl !== (related ? 1 : 0)) return true;
     }
     return false;
@@ -1535,6 +1608,7 @@ function mountNetworkGraph(data) {
     ctx.lineJoin = 'round';
     const edgeFade = Math.max(0.08, 0.28 - links.length / 9000);
     for (const l of links) {
+      if (!linkVisible(l)) continue;
       const baseA = l.mutual ? 0.5 : edgeFade;
       const dimA = 0.05;
       const hiA = 0.95;
@@ -1611,6 +1685,7 @@ function mountNetworkGraph(data) {
     lastPtr = { x: ev.clientX, y: ev.clientY };
     if (n) {
       dragNode = n;
+      ego = n;
       n.fx = n.x;
       n.fy = n.y;
       alpha = Math.max(alpha, 0.28);
@@ -1656,8 +1731,10 @@ function mountNetworkGraph(data) {
       return;
     }
     hover = next;
-    if (hover) showTip(hover, w.sx, w.sy);
-    else if (tip) tip.hidden = true;
+    if (hover) {
+      ego = hover;
+      showTip(hover, w.sx, w.sy);
+    } else if (tip) tip.hidden = true;
     if (!simulating) startLoop();
   }
 
@@ -1675,6 +1752,7 @@ function mountNetworkGraph(data) {
     lastPtr = null;
     wrap.classList.remove('is-dragging');
     wrap.style.cursor = 'grab';
+    if (!clicked && moved < 8) ego = null;
     hideTip();
     if (!simulating) startLoop();
   }
@@ -1841,11 +1919,38 @@ function mountNetworkGraph(data) {
     ev.preventDefault();
   }
 
+  function onDirLegend(ev, which) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (which === 'out') setNetworkDir('out', !dirOutOn());
+    else setNetworkDir('in', !dirInOn());
+  }
+
+  function onDirOutLegend(ev) {
+    onDirLegend(ev, 'out');
+  }
+
+  function onDirInLegend(ev) {
+    onDirLegend(ev, 'in');
+  }
+
   const simBtn = $('network-sim-toggle');
   if (simBtn) {
     simBtn.addEventListener('click', onSimToggle);
     simBtn.addEventListener('pointerdown', onToolbarPointer);
     simBtn.addEventListener('pointerup', onToolbarPointer);
+  }
+  const dirOutBtn = $('network-legend-dir-out');
+  const dirInBtn = $('network-legend-dir-in');
+  if (dirOutBtn) {
+    dirOutBtn.addEventListener('click', onDirOutLegend);
+    dirOutBtn.addEventListener('pointerdown', onToolbarPointer);
+    dirOutBtn.addEventListener('pointerup', onToolbarPointer);
+  }
+  if (dirInBtn) {
+    dirInBtn.addEventListener('click', onDirInLegend);
+    dirInBtn.addEventListener('pointerdown', onToolbarPointer);
+    dirInBtn.addEventListener('pointerup', onToolbarPointer);
   }
   wrap.addEventListener('pointerdown', onPointerDown);
   wrap.addEventListener('pointermove', onPointerMove);
@@ -1859,6 +1964,7 @@ function mountNetworkGraph(data) {
   ro.observe(wrap);
   resize();
   updateSimButton();
+  syncNetworkDirLegend();
   state.networkWake = wake;
   raf = requestAnimationFrame(tick);
 
@@ -1873,6 +1979,16 @@ function mountNetworkGraph(data) {
       simBtn.removeEventListener('click', onSimToggle);
       simBtn.removeEventListener('pointerdown', onToolbarPointer);
       simBtn.removeEventListener('pointerup', onToolbarPointer);
+    }
+    if (dirOutBtn) {
+      dirOutBtn.removeEventListener('click', onDirOutLegend);
+      dirOutBtn.removeEventListener('pointerdown', onToolbarPointer);
+      dirOutBtn.removeEventListener('pointerup', onToolbarPointer);
+    }
+    if (dirInBtn) {
+      dirInBtn.removeEventListener('click', onDirInLegend);
+      dirInBtn.removeEventListener('pointerdown', onToolbarPointer);
+      dirInBtn.removeEventListener('pointerup', onToolbarPointer);
     }
     wrap.removeEventListener('pointerdown', onPointerDown);
     wrap.removeEventListener('pointermove', onPointerMove);
@@ -2933,6 +3049,8 @@ function bind() {
     persistNetworkSettings();
     if (typeof state.networkWake === 'function') state.networkWake();
   });
+  $('network-dir-out').addEventListener('change', (e) => setNetworkDir('out', e.target.checked));
+  $('network-dir-in').addEventListener('change', (e) => setNetworkDir('in', e.target.checked));
   $('network-reset').addEventListener('click', () => applyNetworkLayoutDefaults());
   $('author-q').addEventListener(
     'input',

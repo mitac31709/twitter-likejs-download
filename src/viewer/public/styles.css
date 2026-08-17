@@ -389,11 +389,18 @@ select { width: auto; min-width: 120px; }
   max-width: calc(100% - 24px);
   z-index: 4;
 }
-.network-sim-btn {
+.network-sim-btn,
+.network-dir-btn {
   pointer-events: auto;
   min-height: 32px;
   padding: 4px 10px;
   font-size: 12px;
+}
+.network-dir-btn.is-off {
+  opacity: 0.45;
+}
+.size-ctrl input[type="checkbox"] {
+  accent-color: var(--accent);
 }
 .network-node.is-related .avatar {
   box-shadow: 0 0 0 2px var(--stage), 0 0 0 3px var(--accent);
