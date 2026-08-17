@@ -1310,6 +1310,12 @@ pre.json {
   gap: 12px;
   margin-bottom: 14px;
 }
+.dash-panel-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
 .dash-panel-head h2 {
   margin: 0;
   font-size: 1.15rem;

@@ -101,11 +101,16 @@ describe('viewer queries', () => {
     const dash = queries.getDashboard();
     assert.equal(dash.total_likes, 3);
     assert.equal(dash.unique_authors, 2);
+    assert.equal(dash.timezone, 'Asia/Tokyo');
     assert.ok(dash.days_span >= 1);
     assert.ok(Array.isArray(dash.monthly));
     assert.ok(dash.monthly.length >= 1);
+    assert.ok(Array.isArray(dash.daily));
+    assert.ok(Array.isArray(dash.weekly));
+    assert.ok(Array.isArray(dash.yearly));
     assert.ok(Array.isArray(dash.by_weekday));
     assert.equal(dash.by_weekday.length, 7);
+    assert.equal(dash.by_hour.length, 24);
     assert.ok(dash.highlights.top_author);
     assert.equal(dash.highlights.top_author.username, 'alice');
   });

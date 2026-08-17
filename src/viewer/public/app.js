@@ -73,6 +73,7 @@ const state = {
   stats: null,
   dashboard: null,
   dashboardRange: 'all',
+  dashboardGranularity: 'month',
   authors: [],
   networkStop: null,
   lightbox: { items: [], index: 0 },
@@ -397,9 +398,14 @@ async function loadNetwork() {
 
 function fmtShortDate(s) {
   if (!s) return '';
-  const d = new Date(s.includes('T') ? s : `${s}T00:00:00`);
+  const d = new Date(s.includes('T') ? s : `${s}T00:00:00+09:00`);
   if (Number.isNaN(d.getTime())) return String(s);
-  return new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
+  return new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  }).format(d);
 }
 
 function fmtMonthLabel(ym) {
@@ -407,6 +413,106 @@ function fmtMonthLabel(ym) {
   const [y, m] = String(ym).split('-');
   if (!y || !m) return ym;
   return `${y}年${Number(m)}月`;
+}
+
+function fmtWeekLabel(wk) {
+  if (!wk) return '';
+  const m = String(wk).match(/^(\d{4})-W(\d{2})$/);
+  if (!m) return wk;
+  return `${m[1]}年 第${Number(m[2])}週`;
+}
+
+function fmtPeriodLabel(key, granularity) {
+  if (!key) return '';
+  if (granularity === 'day') return fmtShortDate(key);
+  if (granularity === 'week') return fmtWeekLabel(key);
+  if (granularity === 'month') return fmtMonthLabel(key);
+  if (granularity === 'year') return `${key}年`;
+  return String(key);
+}
+
+function dashboardGranularityMeta(granularity) {
+  switch (granularity) {
+    case 'day':
+      return { title: '日別推移', sub: 'いいねしたツイートの投稿時期（日単位 · JST）', avg: '日平均', unit: '日' };
+    case 'week':
+      return { title: '週別推移', sub: 'いいねしたツイートの投稿時期（週単位 · JST）', avg: '週平均', unit: '週' };
+    case 'year':
+      return { title: '年別推移', sub: 'いいねしたツイートの投稿時期（年単位 · JST）', avg: '年平均', unit: '年' };
+    case 'month':
+    default:
+      return { title: '月別推移', sub: 'いいねしたツイートの投稿時期（月単位 · JST）', avg: '月平均', unit: 'ヶ月' };
+  }
+}
+
+function dashboardSourceRows(d, granularity) {
+  if (granularity === 'day') return (d.daily || []).map((r) => ({ key: r.d, c: r.c }));
+  if (granularity === 'week') return (d.weekly || []).map((r) => ({ key: r.week, c: r.c }));
+  if (granularity === 'year') return (d.yearly || []).map((r) => ({ key: r.year, c: r.c }));
+  return (d.monthly || []).map((r) => ({ key: r.month, c: r.c }));
+}
+
+function filterDashboardSeries(d, range, granularity) {
+  const series = dashboardSourceRows(d, granularity);
+  if (!series.length || range === 'all') return series;
+
+  const lastKey = series[series.length - 1].key;
+  if (granularity === 'day') {
+    const cutoff = Date.parse(`${lastKey}T00:00:00+09:00`);
+    let daysBack = 365;
+    if (range === '30d') daysBack = 30;
+    else if (range === '90d') daysBack = 90;
+    else if (range === '1y') daysBack = 365;
+    const min = cutoff - daysBack * 86_400_000;
+    return series.filter((row) => Date.parse(`${row.key}T00:00:00+09:00`) >= min);
+  }
+
+  if (granularity === 'month') {
+    const [ly, lm] = lastKey.split('-').map(Number);
+    let monthsBack = 12;
+    if (range === '30d') monthsBack = 1;
+    else if (range === '90d') monthsBack = 3;
+    else if (range === '1y') monthsBack = 12;
+    const cutoff = ly * 12 + lm - monthsBack;
+    return series.filter((row) => {
+      const [y, m] = row.key.split('-').map(Number);
+      return y * 12 + m >= cutoff;
+    });
+  }
+
+  if (granularity === 'week') {
+    let weeksBack = 52;
+    if (range === '30d') weeksBack = 5;
+    else if (range === '90d') weeksBack = 13;
+    else if (range === '1y') weeksBack = 52;
+    return series.slice(Math.max(0, series.length - weeksBack));
+  }
+
+  if (granularity === 'year') {
+    let yearsBack = 10;
+    if (range === '30d') yearsBack = 1;
+    else if (range === '90d') yearsBack = 1;
+    else if (range === '1y') yearsBack = 2;
+    const cutoff = Number(lastKey) - yearsBack + 1;
+    return series.filter((row) => Number(row.key) >= cutoff);
+  }
+
+  return series;
+}
+
+function dashboardSeriesStats(series) {
+  if (!series.length) return { total: 0, avg: 0, peak: 0, trend: null };
+  const total = series.reduce((s, r) => s + r.c, 0);
+  const avg = Math.round((total / series.length) * 10) / 10;
+  const peak = Math.max(...series.map((r) => r.c));
+  let trend = null;
+  if (series.length >= 4) {
+    const half = Math.floor(series.length / 2);
+    const early = series.slice(0, half).reduce((s, r) => s + r.c, 0) / half;
+    const late = series.slice(half).reduce((s, r) => s + r.c, 0) / (series.length - half);
+    if (early > 0) trend = Math.round(((late - early) / early) * 1000) / 10;
+  }
+  return { total, avg, peak, trend };
 }
 
 function fmtPct(n) {
@@ -421,13 +527,13 @@ function dashboardPersonality(d) {
   if (h.peak_hour != null && (h.peak_hour.hour >= 22 || h.peak_hour.hour <= 5)) {
     cards.push({
       title: 'ナイトオウル',
-      text: `UTC ${h.peak_hour.hour}時台にいいねが集中しています。`,
+      text: `JST ${h.peak_hour.hour}時台にいいねが集中しています。`,
       tone: 'purple',
     });
   } else if (h.peak_hour != null && h.peak_hour.hour >= 6 && h.peak_hour.hour <= 11) {
     cards.push({
       title: 'モーニング派',
-      text: `UTC ${h.peak_hour.hour}時台が最も活発です。`,
+      text: `JST ${h.peak_hour.hour}時台が最も活発です。`,
       tone: 'orange',
     });
   }
@@ -469,38 +575,7 @@ function dashboardPersonality(d) {
   return cards.slice(0, 3);
 }
 
-function filterDashboardSeries(d, range) {
-  const monthly = d.monthly || [];
-  if (!monthly.length || range === 'all') return monthly;
-  const last = monthly[monthly.length - 1].month;
-  const [ly, lm] = last.split('-').map(Number);
-  let monthsBack = 12;
-  if (range === '30d') monthsBack = 1;
-  else if (range === '90d') monthsBack = 3;
-  else if (range === '1y') monthsBack = 12;
-  const cutoff = ly * 12 + lm - monthsBack;
-  return monthly.filter((row) => {
-    const [y, m] = row.month.split('-').map(Number);
-    return y * 12 + m >= cutoff;
-  });
-}
-
-function dashboardSeriesStats(series) {
-  if (!series.length) return { total: 0, avg: 0, peak: 0, trend: null };
-  const total = series.reduce((s, r) => s + r.c, 0);
-  const avg = Math.round(total / series.length);
-  const peak = Math.max(...series.map((r) => r.c));
-  let trend = null;
-  if (series.length >= 4) {
-    const half = Math.floor(series.length / 2);
-    const early = series.slice(0, half).reduce((s, r) => s + r.c, 0) / half;
-    const late = series.slice(half).reduce((s, r) => s + r.c, 0) / (series.length - half);
-    if (early > 0) trend = Math.round(((late - early) / early) * 1000) / 10;
-  }
-  return { total, avg, peak, trend };
-}
-
-function drawDashboardChart(svg, series, { width = 800, height = 280 } = {}) {
+function drawDashboardChart(svg, series, { width = 800, height = 280, granularity = 'month' } = {}) {
   if (!svg) return;
   while (svg.firstChild) svg.removeChild(svg.firstChild);
   if (!series.length) {
@@ -559,6 +634,13 @@ function drawDashboardChart(svg, series, { width = 800, height = 280 } = {}) {
   svg.appendChild(stroke);
 
   const ticks = new Set([0, Math.floor((series.length - 1) / 2), series.length - 1]);
+  if (series.length > 8) {
+    ticks.clear();
+    const n = Math.min(6, series.length);
+    for (let i = 0; i < n; i++) {
+      ticks.add(Math.round((i * (series.length - 1)) / Math.max(n - 1, 1)));
+    }
+  }
   for (const idx of ticks) {
     const p = points[idx];
     if (!p) continue;
@@ -567,7 +649,7 @@ function drawDashboardChart(svg, series, { width = 800, height = 280 } = {}) {
     tick.setAttribute('y', String(height - 8));
     tick.setAttribute('text-anchor', 'middle');
     tick.setAttribute('class', 'dash-chart-axis');
-    tick.textContent = fmtMonthLabel(p.row.month);
+    tick.textContent = fmtPeriodLabel(p.row.key, granularity);
     svg.appendChild(tick);
   }
 
@@ -583,14 +665,16 @@ function drawDashboardChart(svg, series, { width = 800, height = 280 } = {}) {
   tip.appendChild(tipText);
   svg.appendChild(tip);
 
+  const showDots = series.length <= 120;
   for (const p of points) {
+    if (!showDots) continue;
     const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     dot.setAttribute('cx', String(p.x));
     dot.setAttribute('cy', String(p.y));
-    dot.setAttribute('r', '5');
+    dot.setAttribute('r', series.length > 60 ? '3' : '5');
     dot.setAttribute('class', 'dash-chart-dot');
     dot.addEventListener('mouseenter', () => {
-      const label = `${fmtMonthLabel(p.row.month)} · ${Number(p.row.c).toLocaleString()} 件`;
+      const label = `${fmtPeriodLabel(p.row.key, granularity)} · ${Number(p.row.c).toLocaleString()} 件`;
       tipText.textContent = label;
       const bbox = tipText.getBBox();
       tipBg.setAttribute('x', String(p.x - bbox.width / 2 - 8));
@@ -603,6 +687,41 @@ function drawDashboardChart(svg, series, { width = 800, height = 280 } = {}) {
     });
     dot.addEventListener('mouseleave', () => tip.setAttribute('opacity', '0'));
     svg.appendChild(dot);
+  }
+
+  if (!showDots && points.length) {
+    const hover = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    hover.setAttribute('x', String(pad.l));
+    hover.setAttribute('y', String(pad.t));
+    hover.setAttribute('width', String(w));
+    hover.setAttribute('height', String(h));
+    hover.setAttribute('fill', 'transparent');
+    hover.addEventListener('mousemove', (ev) => {
+      const rect = svg.getBoundingClientRect();
+      const x = ((ev.clientX - rect.left) / rect.width) * width;
+      let best = points[0];
+      let bestDist = Infinity;
+      for (const p of points) {
+        const dist = Math.abs(p.x - x);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = p;
+        }
+      }
+      if (!best) return;
+      const label = `${fmtPeriodLabel(best.row.key, granularity)} · ${Number(best.row.c).toLocaleString()} 件`;
+      tipText.textContent = label;
+      const bbox = tipText.getBBox();
+      tipBg.setAttribute('x', String(best.x - bbox.width / 2 - 8));
+      tipBg.setAttribute('y', String(best.y - bbox.height - 18));
+      tipBg.setAttribute('width', String(bbox.width + 16));
+      tipBg.setAttribute('height', String(bbox.height + 10));
+      tipText.setAttribute('x', String(best.x));
+      tipText.setAttribute('y', String(best.y - 10));
+      tip.setAttribute('opacity', '1');
+    });
+    hover.addEventListener('mouseleave', () => tip.setAttribute('opacity', '0'));
+    svg.appendChild(hover);
   }
 }
 
@@ -640,22 +759,32 @@ function drawBarChart(svg, rows, { width = 400, height = 160, labelKey = 'label'
 function bindDashboardCharts() {
   const d = state.dashboard;
   if (!d) return;
-  const series = filterDashboardSeries(d, state.dashboardRange);
+  const g = state.dashboardGranularity;
+  const meta = dashboardGranularityMeta(g);
+  const series = filterDashboardSeries(d, state.dashboardRange, g);
   const stats = dashboardSeriesStats(series);
   const main = canvas.querySelector('#dash-main-chart');
   const weekday = canvas.querySelector('#dash-weekday-chart');
   const hour = canvas.querySelector('#dash-hour-chart');
+  const title = canvas.querySelector('#dash-chart-title');
+  const subtitle = canvas.querySelector('#dash-chart-subtitle');
+  const avgLabel = canvas.querySelector('#dash-avg-label');
+  const countLabel = canvas.querySelector('#dash-count-label');
+  if (title) title.textContent = meta.title;
+  if (subtitle) subtitle.textContent = meta.sub;
+  if (avgLabel) avgLabel.textContent = meta.avg;
+  if (countLabel) countLabel.textContent = meta.unit;
   if (main) {
     const wrap = main.closest('.dash-chart-wrap');
     const w = wrap ? wrap.clientWidth : 800;
     main.setAttribute('viewBox', `0 0 ${w} 280`);
-    drawDashboardChart(main, series, { width: w, height: 280 });
+    drawDashboardChart(main, series, { width: w, height: 280, granularity: g });
   }
   if (weekday) drawBarChart(weekday, d.by_weekday || [], { width: 320, height: 140, labelKey: 'label' });
   if (hour) {
-    const hours = Array.from({ length: 24 }, (_, hour) => {
-      const hit = (d.by_hour || []).find((r) => r.hour === hour);
-      return { label: String(hour), count: hit ? hit.c : 0 };
+    const hours = Array.from({ length: 24 }, (_, hr) => {
+      const hit = (d.by_hour || []).find((r) => r.hour === hr);
+      return { label: String(hr), count: hit ? hit.c : 0 };
     });
     drawBarChart(hour, hours, { width: 480, height: 140, labelKey: 'label' });
   }
@@ -672,10 +801,10 @@ function bindDashboardCharts() {
         el.classList.toggle('is-down', stats.trend < 0);
       }
     } else if (key === 'range') {
-      const start = series[0] ? fmtMonthLabel(series[0].month) : '—';
-      const end = series.length ? fmtMonthLabel(series[series.length - 1].month) : '—';
+      const start = series[0] ? fmtPeriodLabel(series[0].key, g) : '—';
+      const end = series.length ? fmtPeriodLabel(series[series.length - 1].key, g) : '—';
       el.textContent = `${start} – ${end}`;
-    } else if (key === 'months') el.textContent = `${series.length} ヶ月`;
+    } else if (key === 'count') el.textContent = `${series.length} ${meta.unit}`;
   }
 }
 
@@ -683,7 +812,9 @@ function renderDashboard() {
   const d = state.dashboard;
   if (!d) return;
   canvas.classList.remove('is-network');
-  const series = filterDashboardSeries(d, state.dashboardRange);
+  const g = state.dashboardGranularity;
+  const meta = dashboardGranularityMeta(g);
+  const series = filterDashboardSeries(d, state.dashboardRange, g);
   const stats = dashboardSeriesStats(series);
   const h = d.highlights || {};
   const personalities = dashboardPersonality(d);
@@ -741,7 +872,7 @@ function renderDashboard() {
       <div>
         <p class="dash-kicker">いいねアーカイブ</p>
         <h1 class="dash-title">ダッシュボード</h1>
-        <p class="dash-lead">Snowflake ID から推定した投稿時期に基づく、全体の推移と傾向です。</p>
+        <p class="dash-lead">Snowflake ID から推定した投稿時期に基づく、全体の推移と傾向です（JST）。</p>
       </div>
       <div class="dash-hero-stat">
         <b>${Number(d.total_likes).toLocaleString()}</b>
@@ -759,31 +890,43 @@ function renderDashboard() {
     <section class="dash-panel">
       <div class="dash-panel-head">
         <div>
-          <h2>月別推移</h2>
-          <p>いいねしたツイートの投稿時期（月単位）</p>
+          <h2 id="dash-chart-title">${esc(meta.title)}</h2>
+          <p id="dash-chart-subtitle">${esc(meta.sub)}</p>
         </div>
-        <div class="dash-range" role="group" aria-label="表示期間">
-          ${['30d', '90d', '1y', 'all']
-            .map(
-              (r) =>
-                `<button type="button" class="dash-range-btn${state.dashboardRange === r ? ' is-active' : ''}" data-dash-range="${r}">${
-                  r === '30d' ? '30日' : r === '90d' ? '90日' : r === '1y' ? '1年' : '全期間'
-                }</button>`
-            )
-            .join('')}
+        <div class="dash-panel-controls">
+          <div class="dash-range" role="group" aria-label="表示間隔">
+            ${['day', 'week', 'month', 'year']
+              .map(
+                (gr) =>
+                  `<button type="button" class="dash-range-btn${state.dashboardGranularity === gr ? ' is-active' : ''}" data-dash-granularity="${gr}">${
+                    gr === 'day' ? '1日' : gr === 'week' ? '1週' : gr === 'month' ? '1月' : '1年'
+                  }</button>`
+              )
+              .join('')}
+          </div>
+          <div class="dash-range" role="group" aria-label="表示期間">
+            ${['30d', '90d', '1y', 'all']
+              .map(
+                (r) =>
+                  `<button type="button" class="dash-range-btn${state.dashboardRange === r ? ' is-active' : ''}" data-dash-range="${r}">${
+                    r === '30d' ? '30日' : r === '90d' ? '90日' : r === '1y' ? '1年' : '全期間'
+                  }</button>`
+              )
+              .join('')}
+          </div>
         </div>
       </div>
       <div class="dash-mini-stats">
         <div><span>合計</span><b data-dash-stat="total">${Number(stats.total).toLocaleString()}</b></div>
-        <div><span>月平均</span><b data-dash-stat="avg">${Number(stats.avg).toLocaleString()}</b></div>
+        <div><span id="dash-avg-label">${esc(meta.avg)}</span><b data-dash-stat="avg">${Number(stats.avg).toLocaleString()}</b></div>
         <div><span>ピーク</span><b data-dash-stat="peak">${Number(stats.peak).toLocaleString()}</b></div>
         <div><span>前半→後半</span><b data-dash-stat="trend">${stats.trend == null ? '—' : `${stats.trend >= 0 ? '+' : ''}${stats.trend}%`}</b></div>
       </div>
       <div class="dash-chart-meta">
-        <span data-dash-stat="range">${series[0] ? fmtMonthLabel(series[0].month) : '—'} – ${series.length ? fmtMonthLabel(series[series.length - 1].month) : '—'}</span>
-        <span data-dash-stat="months">${series.length} ヶ月</span>
+        <span data-dash-stat="range">${series[0] ? fmtPeriodLabel(series[0].key, g) : '—'} – ${series.length ? fmtPeriodLabel(series[series.length - 1].key, g) : '—'}</span>
+        <span data-dash-stat="count">${series.length} ${esc(meta.unit)}</span>
       </div>
-      <div class="dash-chart-wrap"><svg id="dash-main-chart" class="dash-chart" role="img" aria-label="月別いいね数の推移"></svg></div>
+      <div class="dash-chart-wrap"><svg id="dash-main-chart" class="dash-chart" role="img" aria-label="いいね数の推移"></svg></div>
     </section>
 
     <section class="dash-split">
@@ -806,11 +949,11 @@ function renderDashboard() {
 
     <section class="dash-split">
       <div class="dash-panel">
-        <div class="dash-panel-head"><div><h2>曜日</h2><p>UTC 基準</p></div></div>
+        <div class="dash-panel-head"><div><h2>曜日</h2><p>JST 基準</p></div></div>
         <div class="dash-chart-wrap is-compact"><svg id="dash-weekday-chart" class="dash-chart" role="img" aria-label="曜日別"></svg></div>
       </div>
       <div class="dash-panel">
-        <div class="dash-panel-head"><div><h2>時間帯</h2><p>UTC 基準 · 0–23時</p></div></div>
+        <div class="dash-panel-head"><div><h2>時間帯</h2><p>JST 基準 · 0–23時</p></div></div>
         <div class="dash-chart-wrap is-compact"><svg id="dash-hour-chart" class="dash-chart" role="img" aria-label="時間帯別"></svg></div>
       </div>
     </section>
@@ -832,6 +975,15 @@ function renderDashboard() {
     btn.addEventListener('click', () => {
       state.dashboardRange = btn.getAttribute('data-dash-range') || 'all';
       for (const b of canvas.querySelectorAll('[data-dash-range]')) {
+        b.classList.toggle('is-active', b === btn);
+      }
+      bindDashboardCharts();
+    });
+  }
+  for (const btn of canvas.querySelectorAll('[data-dash-granularity]')) {
+    btn.addEventListener('click', () => {
+      state.dashboardGranularity = btn.getAttribute('data-dash-granularity') || 'month';
+      for (const b of canvas.querySelectorAll('[data-dash-granularity]')) {
         b.classList.toggle('is-active', b === btn);
       }
       bindDashboardCharts();

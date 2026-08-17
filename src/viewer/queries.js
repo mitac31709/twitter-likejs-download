@@ -1004,10 +1004,13 @@ function createViewerQueries(db) {
 
   const TWITTER_EPOCH_MS = 1288834974657;
   const LIKE_MS = `((CAST(lt.tweet_id AS INTEGER) >> 22) + ${TWITTER_EPOCH_MS})`;
-  const LIKE_DAY = `date(datetime(${LIKE_MS} / 1000, 'unixepoch'))`;
-  const LIKE_MONTH = `strftime('%Y-%m', datetime(${LIKE_MS} / 1000, 'unixepoch'))`;
-  const LIKE_HOUR = `CAST(strftime('%H', datetime(${LIKE_MS} / 1000, 'unixepoch')) AS INTEGER)`;
-  const LIKE_DOW = `CAST(strftime('%w', datetime(${LIKE_MS} / 1000, 'unixepoch')) AS INTEGER)`;
+  const LIKE_DT = `datetime(${LIKE_MS} / 1000, 'unixepoch', '+9 hours')`;
+  const LIKE_DAY = `date(${LIKE_DT})`;
+  const LIKE_MONTH = `strftime('%Y-%m', ${LIKE_DT})`;
+  const LIKE_WEEK = `strftime('%Y-W%W', ${LIKE_DT})`;
+  const LIKE_YEAR = `strftime('%Y', ${LIKE_DT})`;
+  const LIKE_HOUR = `CAST(strftime('%H', ${LIKE_DT}) AS INTEGER)`;
+  const LIKE_DOW = `CAST(strftime('%w', ${LIKE_DT}) AS INTEGER)`;
 
   function longestDailyStreak(dailyRows) {
     if (!dailyRows.length) return 0;
@@ -1015,8 +1018,8 @@ function createViewerQueries(db) {
     let max = 1;
     let cur = 1;
     for (let i = 1; i < dates.length; i++) {
-      const prev = Date.parse(`${dates[i - 1]}T00:00:00Z`);
-      const curr = Date.parse(`${dates[i]}T00:00:00Z`);
+      const prev = Date.parse(`${dates[i - 1]}T00:00:00+09:00`);
+      const curr = Date.parse(`${dates[i]}T00:00:00+09:00`);
       const diff = Math.round((curr - prev) / 86_400_000);
       if (diff === 1) cur += 1;
       else cur = 1;
@@ -1038,6 +1041,8 @@ function createViewerQueries(db) {
         first_date: null,
         last_date: null,
         monthly: [],
+        weekly: [],
+        yearly: [],
         daily: [],
         by_weekday: [],
         by_hour: [],
@@ -1053,8 +1058,8 @@ function createViewerQueries(db) {
         `SELECT MIN(${LIKE_DAY}) AS first_date, MAX(${LIKE_DAY}) AS last_date FROM liked_tweets lt`
       )
       .get();
-    const firstMs = Date.parse(`${bounds.first_date}T00:00:00Z`);
-    const lastMs = Date.parse(`${bounds.last_date}T00:00:00Z`);
+    const firstMs = Date.parse(`${bounds.first_date}T00:00:00+09:00`);
+    const lastMs = Date.parse(`${bounds.last_date}T00:00:00+09:00`);
     const daysSpan = Math.max(1, Math.round((lastMs - firstMs) / 86_400_000) + 1);
     const dailyAverage = Math.round((total / daysSpan) * 10) / 10;
 
@@ -1086,6 +1091,24 @@ function createViewerQueries(db) {
       )
       .all();
 
+    const weekly = db
+      .prepare(
+        `SELECT ${LIKE_WEEK} AS week, COUNT(*) AS c
+         FROM liked_tweets lt
+         GROUP BY week
+         ORDER BY week ASC`
+      )
+      .all();
+
+    const yearly = db
+      .prepare(
+        `SELECT ${LIKE_YEAR} AS year, COUNT(*) AS c
+         FROM liked_tweets lt
+         GROUP BY year
+         ORDER BY year ASC`
+      )
+      .all();
+
     const daily = db
       .prepare(
         `SELECT ${LIKE_DAY} AS d, COUNT(*) AS c
@@ -1109,7 +1132,7 @@ function createViewerQueries(db) {
       c: weekdayMap.get(dow) || 0,
     }));
 
-    const byHour = db
+    const byHourRaw = db
       .prepare(
         `SELECT ${LIKE_HOUR} AS hour, COUNT(*) AS c
          FROM liked_tweets lt
@@ -1117,6 +1140,11 @@ function createViewerQueries(db) {
          ORDER BY hour ASC`
       )
       .all();
+    const hourMap = new Map(byHourRaw.map((r) => [r.hour, r.c]));
+    const byHour = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      c: hourMap.get(hour) || 0,
+    }));
 
     const topAuthors = db
       .prepare(
@@ -1167,7 +1195,10 @@ function createViewerQueries(db) {
       with_media_pct: withMediaPct,
       first_date: bounds.first_date,
       last_date: bounds.last_date,
+      timezone: 'Asia/Tokyo',
       monthly,
+      weekly,
+      yearly,
       daily,
       by_weekday: byWeekday.map((r) => ({
         dow: r.dow,
