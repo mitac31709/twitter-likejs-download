@@ -301,6 +301,16 @@ function tweetDateKey(createdAt) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(d);
 }
 
+function resetDateBrowseSession() {
+  hideDateLoadPending();
+  if (!state.dateFocus) return;
+  const date = state.dateFocus;
+  state.dateLoaded = new Set([date]);
+  state.dateNewest = date;
+  state.dateOldest = date;
+  state.dateEdgeDone = { newer: false, older: false };
+}
+
 function clearDateBrowse() {
   state.dateFocus = null;
   state.dateLoaded = new Set();
@@ -492,12 +502,12 @@ function maybePrefetchMore() {
   if (canvas.scrollHeight <= canvas.clientHeight + 96) loadMore();
 }
 
-function resetList({ keepProfile = false, keepDateBrowse = false } = {}) {
+function resetList({ keepProfile = false } = {}) {
   stopNetworkSim();
   stopLoadMoreObserver();
   canvas.classList.remove('is-network');
   stopNetworkSim();
-  if (!keepDateBrowse) clearDateBrowse();
+  resetDateBrowseSession();
   state.loadToken += 1;
   state.loading = false;
   state.offset = 0;
@@ -2517,20 +2527,34 @@ async function openDateBrowse(date) {
     updateNav();
     updateFilterVisibility();
   }
-  clearDateBrowse();
+  if (state.dateFocus !== date) clearDateBrowse();
   state.dateFocus = date;
-  state.dateLoaded.add(date);
+  state.dateLoaded = new Set([date]);
   state.dateNewest = date;
   state.dateOldest = date;
-  resetList({ keepDateBrowse: true });
-  showListLoading();
+  state.dateEdgeDone = { newer: false, older: false };
+  const keepProfile = state.view === 'author' && state.authorTab !== 'media' && !!state.profile;
+  resetList({ keepProfile });
+  showListLoading({ keepProfile });
   state.loading = true;
   try {
     const data = await api(`/api/tweets?${queryString({ date, limit: 100, offset: 0 })}`);
-    canvas.innerHTML = '';
     const batch = data.items || [];
+    canvas.querySelector('.list-loading')?.remove();
     if (!batch.length) {
-      canvas.innerHTML = `<div class="empty">${esc(fmtShortDate(date))} のツイートはありません</div>`;
+      if (keepProfile) {
+        canvas.querySelector('.feed')?.remove();
+        canvas.querySelector('.empty')?.remove();
+        const more = canvas.querySelector('#load-more');
+        if (more) {
+          more.insertAdjacentHTML(
+            'beforebegin',
+            `<div class="empty">${esc(fmtShortDate(date))} のツイートはありません</div>`
+          );
+        }
+      } else {
+        canvas.innerHTML = `<div class="empty">${esc(fmtShortDate(date))} のツイートはありません</div>`;
+      }
       setAppStatus(`${fmtShortDate(date)} · 0 件`);
       syncDateFilterInput();
       return;
@@ -2539,7 +2563,12 @@ async function openDateBrowse(date) {
     state.rendered = batch.length;
     state.total = data.total;
     state.done = true;
-    ensureListShell();
+    if (keepProfile) {
+      ensureListShell();
+    } else {
+      canvas.innerHTML = '';
+      ensureListShell();
+    }
     const feed = canvas.querySelector('.feed');
     feed.innerHTML = feedDateSepHtml(date) + batch.map(feedCardHtml).join('');
     bindMediaMeta(canvas);
@@ -2548,7 +2577,14 @@ async function openDateBrowse(date) {
     setLoadMoreStatus('上にスクロールで新しい日 · 下にスクロールで古い日');
     canvas.scrollTop = 0;
   } catch (err) {
-    canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+    if (keepProfile) {
+      canvas.querySelector('.list-loading')?.remove();
+      const feed = canvas.querySelector('.feed');
+      if (feed) feed.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+      else canvas.insertAdjacentHTML('beforeend', `<div class="error-banner">${esc(err.message)}</div>`);
+    } else {
+      canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+    }
     setAppStatus('読み込みに失敗しました');
   } finally {
     state.loading = false;
@@ -2745,7 +2781,14 @@ function setView(view, { keepAuthor = false } = {}) {
     loadDashboard();
   } else {
     showListLoading();
-    loadMore();
+    if (
+      state.dateFocus &&
+      (view === 'feed' || (view === 'author' && state.authorTab !== 'media'))
+    ) {
+      openDateBrowse(state.dateFocus);
+    } else {
+      loadMore();
+    }
   }
 }
 
@@ -2773,7 +2816,8 @@ async function openAuthor(username, { pushHash = true } = {}) {
       const next = `#author/${encodeURIComponent(uname)}`;
       if (location.hash !== next) history.pushState({ view: 'author', username: uname }, '', next);
     }
-    loadMore();
+    if (state.dateFocus) openDateBrowse(state.dateFocus);
+    else loadMore();
   } catch (err) {
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
     setAppStatus('読み込みに失敗しました');
@@ -2789,7 +2833,8 @@ function setAuthorTab(tab) {
   updateFilterVisibility();
   resetList({ keepProfile: true });
   showListLoading({ keepProfile: true });
-  loadMore();
+  if (state.dateFocus && tab !== 'media') openDateBrowse(state.dateFocus);
+  else loadMore();
 }
 
 function bindMediaMeta(root) {
@@ -3190,12 +3235,12 @@ function bind() {
       showListLoading();
       loadNetwork();
     } else if (state.view === 'dashboard') loadDashboard();
-    else if (state.view === 'author') {
+    else if (state.dateFocus) {
+      openDateBrowse(state.dateFocus);
+    } else if (state.view === 'author') {
       resetList({ keepProfile: true });
       showListLoading({ keepProfile: true });
       loadMore();
-    } else if (state.dateFocus) {
-      openDateBrowse(state.dateFocus);
     } else {
       resetList();
       showListLoading();
@@ -3210,8 +3255,11 @@ function bind() {
   if (feedDate) {
     feedDate.addEventListener('change', (e) => {
       const v = e.target.value;
-      if (v) openDateBrowse(v);
-      else exitDateBrowse();
+      if (!v) {
+        if (state.dateFocus) syncDateFilterInput();
+        return;
+      }
+      openDateBrowse(v);
     });
   }
   $('media-type').addEventListener('change', (e) => {
