@@ -78,14 +78,10 @@
             <div class="count" id="result-count"></div>
           </div>
           <div class="filters" id="filters-feed">
-            <select id="status" class="feed-only" aria-label="ステータス">
-              <option value="">すべての状態</option>
-              <option value="successful">successful</option>
-              <option value="failed">failed</option>
-              <option value="no_media">no_media</option>
-              <option value="pending">未処理</option>
-              <option value="error">エラーあり</option>
-            </select>
+            <label class="feed-date-filter feed-only">
+              <span class="visually-hidden">投稿日</span>
+              <input type="date" id="feed-date" class="feed-date-input" aria-label="投稿日" />
+            </label>
             <select id="media-type" class="feed-only" aria-label="メディア種別">
               <option value="">メディア種別</option>
               <option value="photo">photo</option>

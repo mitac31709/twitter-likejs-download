@@ -179,7 +179,6 @@ function resolveTheme(pref) {
 const state = {
   view: 'feed',
   q: '',
-  status: '',
   mediaType: '',
   hasMedia: '',
   following: '',
@@ -236,6 +235,7 @@ const state = {
   dateNewest: null,
   dateOldest: null,
   dateEdgeDone: { newer: false, older: false },
+  dateBounds: null,
 };
 
 {
@@ -307,6 +307,47 @@ function clearDateBrowse() {
   state.dateNewest = null;
   state.dateOldest = null;
   state.dateEdgeDone = { newer: false, older: false };
+  hideDateLoadPending();
+  syncDateFilterInput();
+}
+
+function syncDateFilterInput() {
+  const el = $('feed-date');
+  if (el && el.value !== (state.dateFocus || '')) el.value = state.dateFocus || '';
+}
+
+function applyDateBounds(bounds) {
+  state.dateBounds = bounds;
+  const el = $('feed-date');
+  if (!el || !bounds) return;
+  if (bounds.first_date) el.min = bounds.first_date;
+  if (bounds.last_date) el.max = bounds.last_date;
+}
+
+function exitDateBrowse() {
+  clearDateBrowse();
+  resetList();
+  showListLoading();
+  loadMore();
+}
+
+function showDateLoadPending(label = '新しい日を読み込み中…') {
+  ensureListShell();
+  const feed = canvas.querySelector('.feed');
+  if (!feed) return null;
+  hideDateLoadPending();
+  const el = document.createElement('div');
+  el.className = 'date-load-pending';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<div class="date-load-pending-skel" aria-hidden="true"></div><div class="date-load-pending-text">${esc(
+    label
+  )}</div>`;
+  feed.insertAdjacentElement('afterbegin', el);
+  return el;
+}
+
+function hideDateLoadPending() {
+  canvas.querySelector('.date-load-pending')?.remove();
 }
 
 function updateDateBrowseStatus() {
@@ -375,7 +416,6 @@ function queryString(extra = {}) {
   const p = new URLSearchParams();
   const src = {
     q: state.q,
-    status: state.status,
     mediaType: state.mediaType,
     hasMedia: state.hasMedia,
     following: state.following,
@@ -475,12 +515,14 @@ function resetList({ keepProfile = false, keepDateBrowse = false } = {}) {
 }
 
 async function loadMeta() {
-  const [meta, stats, authors] = await Promise.all([
+  const [meta, stats, authors, dashboard] = await Promise.all([
     api('/api/meta'),
     api('/api/stats'),
     api(`/api/authors?${queryString({ limit: 80, offset: 0 })}`),
+    api('/api/dashboard').catch(() => null),
   ]);
   state.stats = stats;
+  if (dashboard?.bounds) applyDateBounds(dashboard.bounds);
   state.authors = authors.items || [];
   $('brand-handle').textContent = meta.handle ? `@${meta.handle}` : 'ローカル閲覧';
   const mobileHandle = $('mobile-brand-handle');
@@ -2165,7 +2207,7 @@ function feedCardHtml(t) {
   const dateKey = tweetDateKey(t.created_at);
   const dateLabel = fmtDate(t.created_at);
   const dateHtml = dateKey
-    ? `<button type="button" class="date-link" data-open-date="${esc(dateKey)}" title="この日のツイートを見る（上下スクロールで前後の日）">${esc(
+    ? `<button type="button" class="date-link" data-open-date="${esc(dateKey)}" title="この日のツイートを見る">${esc(
         dateLabel
       )}</button>`
     : `<span>${esc(dateLabel)}</span>`;
@@ -2415,7 +2457,10 @@ async function loadAdjacentDate(dir) {
   const edgeDate = dir === 'newer' ? state.dateNewest : state.dateOldest;
   const doneKey = dir === 'newer' ? 'newer' : 'older';
   if (!edgeDate || state.dateEdgeDone[doneKey]) return;
+  if (dir === 'newer' && canvas.querySelector('.date-load-pending')) return;
+
   state.loading = true;
+  if (dir === 'newer') showDateLoadPending();
   try {
     const adj = await api(
       `/api/tweets/dates/adjacent?${queryString({
@@ -2425,6 +2470,7 @@ async function loadAdjacentDate(dir) {
     );
     if (!adj.date) {
       state.dateEdgeDone[doneKey] = true;
+      if (dir === 'newer') setLoadMoreStatus('これより新しい日はありません');
       return;
     }
     const loaded = await loadDayTweets(adj.date, { position: dir === 'newer' ? 'prepend' : 'append' });
@@ -2436,19 +2482,32 @@ async function loadAdjacentDate(dir) {
     if (dir === 'newer') state.dateNewest = adj.date;
     else state.dateOldest = adj.date;
     updateDateBrowseStatus();
+    setLoadMoreStatus('上にスクロールで新しい日 · 下にスクロールで古い日');
   } catch {
     /* ignore */
   } finally {
+    hideDateLoadPending();
     state.loading = false;
   }
 }
 
 function onDateBrowseScroll() {
   if (!state.dateFocus || state.loading) return;
-  const nearTop = canvas.scrollTop < 96;
+  const nearTop = canvas.scrollTop <= 8;
   const nearBottom = canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 96;
-  if (nearTop) loadAdjacentDate('newer');
-  else if (nearBottom) loadAdjacentDate('older');
+  if (nearTop && !state.dateEdgeDone.newer && !canvas.querySelector('.date-load-pending')) {
+    loadAdjacentDate('newer');
+  } else if (nearBottom) {
+    loadAdjacentDate('older');
+  }
+}
+
+function onDateBrowseWheel(e) {
+  if (!state.dateFocus || state.loading || state.dateEdgeDone.newer) return;
+  if (canvas.scrollTop > 12) return;
+  if (e.deltaY >= -2) return;
+  e.preventDefault();
+  if (!canvas.querySelector('.date-load-pending')) loadAdjacentDate('newer');
 }
 
 async function openDateBrowse(date) {
@@ -2473,6 +2532,7 @@ async function openDateBrowse(date) {
     if (!batch.length) {
       canvas.innerHTML = `<div class="empty">${esc(fmtShortDate(date))} のツイートはありません</div>`;
       setAppStatus(`${fmtShortDate(date)} · 0 件`);
+      syncDateFilterInput();
       return;
     }
     state.items = batch;
@@ -2484,6 +2544,7 @@ async function openDateBrowse(date) {
     feed.innerHTML = feedDateSepHtml(date) + batch.map(feedCardHtml).join('');
     bindMediaMeta(canvas);
     updateDateBrowseStatus();
+    syncDateFilterInput();
     setLoadMoreStatus('上にスクロールで新しい日 · 下にスクロールで古い日');
     canvas.scrollTop = 0;
   } catch (err) {
@@ -3133,6 +3194,8 @@ function bind() {
       resetList({ keepProfile: true });
       showListLoading({ keepProfile: true });
       loadMore();
+    } else if (state.dateFocus) {
+      openDateBrowse(state.dateFocus);
     } else {
       resetList();
       showListLoading();
@@ -3143,10 +3206,14 @@ function bind() {
     state.q = e.target.value;
     reload();
   });
-  $('status').addEventListener('change', (e) => {
-    state.status = e.target.value;
-    reload();
-  });
+  const feedDate = $('feed-date');
+  if (feedDate) {
+    feedDate.addEventListener('change', (e) => {
+      const v = e.target.value;
+      if (v) openDateBrowse(v);
+      else exitDateBrowse();
+    });
+  }
   $('media-type').addEventListener('change', (e) => {
     state.mediaType = e.target.value;
     reload();
@@ -3295,6 +3362,7 @@ function bind() {
     }
     if (canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 80) loadMore();
   }, { passive: true });
+  canvas.addEventListener('wheel', onDateBrowseWheel, { passive: false });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
@@ -3304,12 +3372,7 @@ function bind() {
     }
     if (e.key === 'Escape') {
       if (lightbox.open) lightbox.close();
-      else if (state.dateFocus) {
-        clearDateBrowse();
-        resetList();
-        showListLoading();
-        loadMore();
-      } else if (document.body.classList.contains('is-rail-open')) setRailOpen(false);
+      else if (state.dateFocus) exitDateBrowse(); else if (document.body.classList.contains('is-rail-open')) setRailOpen(false);
       else if (document.body.classList.contains('is-filters-open')) setFiltersOpen(false);
       else if (!inspector.hidden) setInspectorOpen(false);
     }
