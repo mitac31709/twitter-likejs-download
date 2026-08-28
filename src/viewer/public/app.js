@@ -3024,6 +3024,7 @@ async function selectTweet(id) {
       <div class="text">${esc(tweet.text || '')}</div>
       <div class="actions">
         <a class="text-btn" href="${xUrl}" target="_blank" rel="noreferrer">X で開く</a>
+        <button type="button" class="text-btn" data-copy="${esc(xUrl)}">URL をコピー</button>
         <button type="button" class="text-btn" data-copy="${esc(id)}">ID をコピー</button>
       </div>
       ${inspectorMediaHtml(tweet)}
