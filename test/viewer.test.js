@@ -158,6 +158,18 @@ describe('viewer queries', () => {
     assert.equal(queries.listTweets({ mediaType: 'photo' }).items[0].tweet_id, '100');
   });
 
+  it('filters tweets by JST post date and finds adjacent dates', () => {
+    const june = queries.listTweets({ date: '2024-06-01' });
+    assert.equal(june.total, 1);
+    assert.equal(june.items[0].tweet_id, '100');
+    const may = queries.listTweets({ date: '2024-05-01' });
+    assert.equal(may.total, 1);
+    assert.equal(may.items[0].tweet_id, '200');
+    assert.equal(queries.getAdjacentTweetDate({}, '2024-06-01', 'prev'), '2024-05-01');
+    assert.equal(queries.getAdjacentTweetDate({}, '2024-05-01', 'next'), '2024-06-01');
+    assert.equal(queries.getAdjacentTweetDate({}, '2024-06-01', 'next'), null);
+  });
+
   it('returns author profile stats and recent media', () => {
     const author = queries.getAuthor('alice');
     assert.equal(author.username, 'alice');

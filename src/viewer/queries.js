@@ -42,6 +42,18 @@ function createViewerQueries(db) {
     json_extract(t.details_json, '$.author.profileImageURL')
   )`;
 
+  const TWITTER_EPOCH_MS = 1288834974657;
+  const TWEET_MS = `((CAST(lt.tweet_id AS INTEGER) >> 22) + ${TWITTER_EPOCH_MS})`;
+  const TWEET_DT = `datetime(${TWEET_MS} / 1000, 'unixepoch', '+9 hours')`;
+  const TWEET_DAY = `date(${TWEET_DT})`;
+  const POST_DAY = `date(datetime(
+    CASE
+      WHEN t.created_at GLOB '????-??-??T*' THEN t.created_at
+      ELSE ${TWEET_DT}
+    END,
+    '+9 hours'
+  ))`;
+
   const authorsCountSql = hasUsers
     ? `(SELECT COUNT(*) FROM users) AS authors`
     : `(SELECT COUNT(DISTINCT author_username) FROM tweets WHERE author_username IS NOT NULL AND author_username != '') AS authors`;
@@ -537,6 +549,12 @@ function createViewerQueries(db) {
       }
     }
 
+    const day = normalizeDashboardDate(filters.date);
+    if (day) {
+      where.push(`${POST_DAY} = ?`);
+      params.push(day);
+    }
+
     const q = String(filters.q || '').trim();
     if (q) {
       const tokens = q.split(/\s+/).filter(Boolean).slice(0, 8);
@@ -553,6 +571,16 @@ function createViewerQueries(db) {
     }
 
     return { where, params };
+  }
+
+  function tweetFromSql(whereSql) {
+    return `
+      FROM liked_tweets lt
+      LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id
+      LEFT JOIN tweet_status ts ON ts.tweet_id = lt.tweet_id
+      LEFT JOIN tweet_errors te ON te.tweet_id = lt.tweet_id
+      ${whereSql}
+    `;
   }
 
   /**
@@ -596,14 +624,7 @@ function createViewerQueries(db) {
     const { where, params } = buildTweetWhere(filters);
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const order = orderClause(filters.sort);
-
-    const fromSql = `
-      FROM liked_tweets lt
-      LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id
-      LEFT JOIN tweet_status ts ON ts.tweet_id = lt.tweet_id
-      LEFT JOIN tweet_errors te ON te.tweet_id = lt.tweet_id
-      ${whereSql}
-    `;
+    const fromSql = tweetFromSql(whereSql);
 
     const authorIdCol = hasAuthorId ? 't.author_id' : 'NULL AS author_id';
     const followingCol = followReady
@@ -1002,10 +1023,9 @@ function createViewerQueries(db) {
     };
   }
 
-  const TWITTER_EPOCH_MS = 1288834974657;
-  const LIKE_MS = `((CAST(lt.tweet_id AS INTEGER) >> 22) + ${TWITTER_EPOCH_MS})`;
-  const LIKE_DT = `datetime(${LIKE_MS} / 1000, 'unixepoch', '+9 hours')`;
-  const LIKE_DAY = `date(${LIKE_DT})`;
+  const LIKE_MS = TWEET_MS;
+  const LIKE_DT = TWEET_DT;
+  const LIKE_DAY = TWEET_DAY;
   const LIKE_MONTH = `strftime('%Y-%m', ${LIKE_DT})`;
   const LIKE_WEEK = `strftime('%Y-W%W', ${LIKE_DT})`;
   const LIKE_YEAR = `strftime('%Y', ${LIKE_DT})`;
@@ -1334,6 +1354,22 @@ function createViewerQueries(db) {
     return createFollowGraphRepo(() => db).network(opts);
   }
 
+  function getAdjacentTweetDate(filters = {}, date, dir) {
+    const day = normalizeDashboardDate(date);
+    if (!day) return null;
+    const direction = dir === 'next' || dir === 'newer' ? 'next' : 'prev';
+    const { where, params } = buildTweetWhere({ ...filters, date: undefined });
+    const clauses = [...where, `${POST_DAY} ${direction === 'next' ? '>' : '<'} ?`];
+    const whereSql = `WHERE ${clauses.join(' AND ')}`;
+    const fromSql = tweetFromSql(whereSql);
+    const order = direction === 'next' ? 'ASC' : 'DESC';
+    const row = db.prepare(`SELECT ${POST_DAY} AS d ${fromSql} ORDER BY d ${order} LIMIT 1`).get(
+      ...params,
+      day
+    );
+    return row?.d || null;
+  }
+
   return {
     getStats,
     getDashboard,
@@ -1341,6 +1377,7 @@ function createViewerQueries(db) {
     listAuthors,
     getAuthor,
     listTweets,
+    getAdjacentTweetDate,
     getTweet,
     listMedia,
     listErrors,

@@ -231,6 +231,11 @@ const state = {
   networkWake: null,
   loadMoreObserver: null,
   lightbox: { items: [], index: 0 },
+  dateFocus: null,
+  dateLoaded: new Set(),
+  dateNewest: null,
+  dateOldest: null,
+  dateEdgeDone: { newer: false, older: false },
 };
 
 {
@@ -287,6 +292,30 @@ function fmtDate(s) {
     hour: '2-digit',
     minute: '2-digit',
   }).format(d);
+}
+
+function tweetDateKey(createdAt) {
+  if (!createdAt) return '';
+  const d = new Date(createdAt);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(d);
+}
+
+function clearDateBrowse() {
+  state.dateFocus = null;
+  state.dateLoaded = new Set();
+  state.dateNewest = null;
+  state.dateOldest = null;
+  state.dateEdgeDone = { newer: false, older: false };
+}
+
+function updateDateBrowseStatus() {
+  if (!state.dateFocus) return;
+  const span =
+    state.dateNewest && state.dateOldest && state.dateNewest !== state.dateOldest
+      ? `${fmtShortDate(state.dateOldest)} 〜 ${fmtShortDate(state.dateNewest)}`
+      : fmtShortDate(state.dateFocus);
+  setAppStatus(`${span} · ${state.items.length.toLocaleString()} 件 · 上で新しい日 / 下で古い日`);
 }
 
 function fmtBytes(n) {
@@ -423,11 +452,12 @@ function maybePrefetchMore() {
   if (canvas.scrollHeight <= canvas.clientHeight + 96) loadMore();
 }
 
-function resetList({ keepProfile = false } = {}) {
+function resetList({ keepProfile = false, keepDateBrowse = false } = {}) {
   stopNetworkSim();
   stopLoadMoreObserver();
   canvas.classList.remove('is-network');
   stopNetworkSim();
+  if (!keepDateBrowse) clearDateBrowse();
   state.loadToken += 1;
   state.loading = false;
   state.offset = 0;
@@ -512,6 +542,7 @@ function renderAuthors() {
 
 async function loadMore() {
   if (state.loading || state.done) return;
+  if (state.dateFocus) return;
   if (state.view === 'db' || state.view === 'network' || state.view === 'dashboard') return;
   const token = state.loadToken;
   state.loading = true;
@@ -2057,8 +2088,7 @@ function mediaGrid(files, tweetId, author) {
     if (f.kind === 'video') {
       media = `<video src="${esc(f.url)}" muted playsinline preload="metadata" ${data}></video>`;
     } else {
-      const src = f.thumb || f.url;
-      media = `<img src="${esc(src)}" alt="${esc(f.name || '')}" loading="lazy" ${data}>`;
+      media = `<img src="${esc(f.url)}" alt="${esc(f.name || '')}" loading="lazy" ${data}>`;
     }
     return `<div ${attrs}>${media}<div class="media-tip" data-author="${esc(author || '')}">${esc(tip)}</div></div>`;
   });
@@ -2132,14 +2162,19 @@ function feedCardHtml(t) {
       )}</span><span>${esc(user)}</span></button>`
     : `<div class="who">${esc(name)}<span>${esc(user)}</span></div>`;
   const stats = engagementMeta(t);
+  const dateKey = tweetDateKey(t.created_at);
+  const dateLabel = fmtDate(t.created_at);
+  const dateHtml = dateKey
+    ? `<button type="button" class="date-link" data-open-date="${esc(dateKey)}" title="この日のツイートを見る（上下スクロールで前後の日）">${esc(
+        dateLabel
+      )}</button>`
+    : `<span>${esc(dateLabel)}</span>`;
   return `<article class="card${sel}" data-id="${esc(t.tweet_id)}">
         ${avatarHtml(t.author_name, t.author_username, t.profile_image_url)}
         <div class="card-main">
           <div class="card-head">
             ${who}
-            <div class="meta">${followBadge(t.is_following)}${statusBadge(t.status, t.error_type)}<span>${esc(
-              fmtDate(t.created_at)
-            )}</span></div>
+            <div class="meta">${followBadge(t.is_following)}${statusBadge(t.status, t.error_type)}${dateHtml}</div>
           </div>
           <div class="text">${esc(t.text || '')}</div>
           ${mediaGrid(t.files, t.tweet_id, t.author_username)}
@@ -2149,7 +2184,6 @@ function feedCardHtml(t) {
 }
 
 function galleryItemHtml(m, i) {
-  const spec = GALLERY_SIZES[state.gallerySize];
   const f = m.file || (m.files && m.files[0]);
   const who = m.author_username ? m.author_username : '';
   const tip = mediaHoverText(f, who);
@@ -2160,11 +2194,7 @@ function galleryItemHtml(m, i) {
   if (f && f.kind === 'video') {
     media = `<video src="${esc(f.url)}" muted preload="metadata" ${data}></video>`;
   } else if (f) {
-    const src =
-      f.name && m.tweet_id
-        ? `/thumb/${encodeURIComponent(m.tweet_id)}/${encodeURIComponent(f.name)}?w=${spec.thumb}`
-        : f.thumb || f.url;
-    media = `<img src="${esc(src)}" alt="${esc(f.name || '')}" loading="lazy" ${data}>`;
+    media = `<img src="${esc(f.url)}" alt="${esc(f.name || '')}" loading="lazy" ${data}>`;
   }
   return `<button type="button" class="g-item" data-gidx="${i}" title="${esc(tip.replace(/\n/g, ' · '))}">
         ${media}
@@ -2211,11 +2241,7 @@ function profileHtml(p) {
       const f = m.file || (m.files && m.files[0]);
       if (!f) return '';
       if (f.kind === 'video') return `<video src="${esc(f.url)}" muted preload="metadata"></video>`;
-      const src =
-        f.name && m.tweet_id
-          ? `/thumb/${encodeURIComponent(m.tweet_id)}/${encodeURIComponent(f.name)}?w=240`
-          : f.thumb || f.url;
-      return `<img src="${esc(src)}" alt="">`;
+      return `<img src="${esc(f.url)}" alt="">`;
     })
     .join('');
   const types = (p.media_types || []).map((t) => `${t.media_type} ${t.c}`).join(' · ');
@@ -2347,9 +2373,124 @@ function appendNewItems() {
 
 function restyleGallery() {
   applyGallerySize();
-  const spec = GALLERY_SIZES[state.gallerySize];
-  for (const img of canvas.querySelectorAll('.g-item img')) {
-    if (img.src.includes('/thumb/')) img.src = img.src.replace(/([?&])w=\d+/, `$1w=${spec.thumb}`);
+}
+
+function feedDateSepHtml(date) {
+  return `<div class="feed-date-sep" data-date="${esc(date)}">${esc(fmtShortDate(date))}</div>`;
+}
+
+function insertFeedItems(items, { position = 'append', date = null } = {}) {
+  if (!items.length) return;
+  ensureListShell();
+  const feed = canvas.querySelector('.feed');
+  if (!feed) return;
+  const sep = date && state.dateFocus ? feedDateSepHtml(date) : '';
+  const html = `${sep}${items.map(feedCardHtml).join('')}`;
+  if (position === 'prepend') {
+    const prevH = canvas.scrollHeight;
+    feed.insertAdjacentHTML('afterbegin', html);
+    state.items = items.concat(state.items);
+    canvas.scrollTop += canvas.scrollHeight - prevH;
+  } else {
+    feed.insertAdjacentHTML('beforeend', html);
+    state.items = state.items.concat(items);
+    state.rendered = state.items.length;
+  }
+  bindMediaMeta(canvas);
+  bindLoadMoreObserver();
+}
+
+async function loadDayTweets(date, { position = 'append' } = {}) {
+  if (!date || state.dateLoaded.has(date)) return false;
+  const data = await api(`/api/tweets?${queryString({ date, limit: 100, offset: 0 })}`);
+  const batch = data.items || [];
+  state.dateLoaded.add(date);
+  if (!batch.length) return false;
+  insertFeedItems(batch, { position, date });
+  return true;
+}
+
+async function loadAdjacentDate(dir) {
+  if (state.loading) return;
+  const edgeDate = dir === 'newer' ? state.dateNewest : state.dateOldest;
+  const doneKey = dir === 'newer' ? 'newer' : 'older';
+  if (!edgeDate || state.dateEdgeDone[doneKey]) return;
+  state.loading = true;
+  try {
+    const adj = await api(
+      `/api/tweets/dates/adjacent?${queryString({
+        date: edgeDate,
+        dir: dir === 'newer' ? 'next' : 'prev',
+      })}`
+    );
+    if (!adj.date) {
+      state.dateEdgeDone[doneKey] = true;
+      return;
+    }
+    const loaded = await loadDayTweets(adj.date, { position: dir === 'newer' ? 'prepend' : 'append' });
+    if (!loaded) {
+      if (dir === 'newer') state.dateNewest = adj.date;
+      else state.dateOldest = adj.date;
+      return loadAdjacentDate(dir);
+    }
+    if (dir === 'newer') state.dateNewest = adj.date;
+    else state.dateOldest = adj.date;
+    updateDateBrowseStatus();
+  } catch {
+    /* ignore */
+  } finally {
+    state.loading = false;
+  }
+}
+
+function onDateBrowseScroll() {
+  if (!state.dateFocus || state.loading) return;
+  const nearTop = canvas.scrollTop < 96;
+  const nearBottom = canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 96;
+  if (nearTop) loadAdjacentDate('newer');
+  else if (nearBottom) loadAdjacentDate('older');
+}
+
+async function openDateBrowse(date) {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  if (state.view !== 'feed' && !(state.view === 'author' && state.authorTab !== 'media')) {
+    state.view = 'feed';
+    updateNav();
+    updateFilterVisibility();
+  }
+  clearDateBrowse();
+  state.dateFocus = date;
+  state.dateLoaded.add(date);
+  state.dateNewest = date;
+  state.dateOldest = date;
+  resetList({ keepDateBrowse: true });
+  showListLoading();
+  state.loading = true;
+  try {
+    const data = await api(`/api/tweets?${queryString({ date, limit: 100, offset: 0 })}`);
+    canvas.innerHTML = '';
+    const batch = data.items || [];
+    if (!batch.length) {
+      canvas.innerHTML = `<div class="empty">${esc(fmtShortDate(date))} のツイートはありません</div>`;
+      setAppStatus(`${fmtShortDate(date)} · 0 件`);
+      return;
+    }
+    state.items = batch;
+    state.rendered = batch.length;
+    state.total = data.total;
+    state.done = true;
+    ensureListShell();
+    const feed = canvas.querySelector('.feed');
+    feed.innerHTML = feedDateSepHtml(date) + batch.map(feedCardHtml).join('');
+    bindMediaMeta(canvas);
+    updateDateBrowseStatus();
+    setLoadMoreStatus('上にスクロールで新しい日 · 下にスクロールで古い日');
+    canvas.scrollTop = 0;
+  } catch (err) {
+    canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+    setAppStatus('読み込みに失敗しました');
+  } finally {
+    state.loading = false;
   }
 }
 
@@ -2649,7 +2790,7 @@ function inspectorMediaHtml(tweet) {
           ? `<video src="${esc(f.url)}" muted playsinline preload="metadata" data-name="${esc(f.name || '')}" data-size="${esc(
               f.size ?? ''
             )}"></video>`
-          : `<img src="${esc(f.thumb || f.url)}" alt="">`;
+          : `<img src="${esc(f.url)}" alt="">`;
       const tip = mediaHoverText(f, tweet.author_username);
       return `<div class="media-detail">
         <div class="media-cell" data-open="${esc(tweet.tweet_id)}" data-idx="${i}" title="${esc(tip.replace(/\n/g, ' · '))}">
@@ -2883,6 +3024,13 @@ async function onCanvasClick(e) {
     e.preventDefault();
     state.author = galBtn.getAttribute('data-author-gallery');
     setView('gallery', { keepAuthor: true });
+    return;
+  }
+  const dateBtn = e.target.closest('[data-open-date]');
+  if (dateBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    openDateBrowse(dateBtn.getAttribute('data-open-date'));
     return;
   }
   const open = e.target.closest('[data-open]');
@@ -3135,11 +3283,16 @@ function bind() {
   $('lb-prev').addEventListener('click', () => lightboxStep(-1));
   $('lb-next').addEventListener('click', () => lightboxStep(1));
   lightbox.addEventListener('click', (e) => {
-    if (e.target === lightbox) lightbox.close();
+    if (e.target.closest('.lightbox-nav, .lightbox-bar, .lightbox-media img, .lightbox-media video')) return;
+    lightbox.close();
   });
   bindLightboxSwipe();
 
   canvas.addEventListener('scroll', () => {
+    if (state.dateFocus) {
+      onDateBrowseScroll();
+      return;
+    }
     if (canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 80) loadMore();
   }, { passive: true });
 
@@ -3151,7 +3304,12 @@ function bind() {
     }
     if (e.key === 'Escape') {
       if (lightbox.open) lightbox.close();
-      else if (document.body.classList.contains('is-rail-open')) setRailOpen(false);
+      else if (state.dateFocus) {
+        clearDateBrowse();
+        resetList();
+        showListLoading();
+        loadMore();
+      } else if (document.body.classList.contains('is-rail-open')) setRailOpen(false);
       else if (document.body.classList.contains('is-filters-open')) setFiltersOpen(false);
       else if (!inspector.hidden) setInspectorOpen(false);
     }

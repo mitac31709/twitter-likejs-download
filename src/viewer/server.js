@@ -366,6 +366,23 @@ function createViewerServer(options = {}) {
       return;
     }
 
+    if (req.method === 'GET' && p === '/api/tweets/dates/adjacent') {
+      const date = queries.getAdjacentTweetDate(
+        {
+          q: q.q,
+          status: q.status,
+          author: q.author,
+          hasMedia: q.hasMedia,
+          mediaType: q.mediaType,
+          following: q.following,
+        },
+        q.date,
+        q.dir
+      );
+      sendJson(res, 200, { date });
+      return;
+    }
+
     const tweetMatch = p.match(/^\/api\/tweets\/([^/]+)$/);
     if (req.method === 'GET' && tweetMatch) {
       const tweet = queries.getTweet(tweetMatch[1]);

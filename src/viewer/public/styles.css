@@ -529,7 +529,35 @@ button.avatar { cursor: pointer; color: #fff; }
 .who { font-weight: 700; }
 .who span, .who-link span:not(.who-name) { color: var(--muted); font-weight: 400; margin-left: 4px; }
 .who-name { font-weight: 700; color: var(--text); }
-.meta { color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.meta { color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: center; flex-shrink: 0; flex-wrap: wrap; }
+.date-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+}
+.date-link:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+.feed-date-sep {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--stage) 92%, transparent);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+}
 .card-eng {
   margin-top: 10px;
   color: var(--muted);
