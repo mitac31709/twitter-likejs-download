@@ -5,6 +5,7 @@ const paths = require('../lib/paths');
 
 /**
  * X の GraphQL Likes API を直接呼び出して、いいね差分を取得して like.js にマージする。
+ * レスポンスに含まれる本文・ユーザー・メディアも tweets テーブルへ保存する。
  *
  * 認証情報は rettiwtApiKey / rettiwtApiKeyFile / RETTIWT_API_KEY から読み込む。
  * （base64 の Cookie 文字列を decode して auth_token / ct0 / twid を使用）
@@ -34,6 +35,8 @@ const {
   parseCommonArgs,
   CHECKPOINT_TOP_COUNT,
 } = require('../lib/likes-sync');
+const { extractTweetsFromLikesResponse, extractCursor } = require('../lib/twitter/likes-response');
+const { toTweetDataJson } = require('../lib/twitter/normalize');
 
 ensureEnvLoaded();
 const _cfg = resolveConfig();
@@ -250,77 +253,37 @@ function inferUserId(cookies, argsUserId) {
   );
 }
 
-function deepCollectValues(root, keyName, out) {
-  if (!root || typeof root !== 'object') return;
-  if (Array.isArray(root)) {
-    for (const v of root) deepCollectValues(v, keyName, out);
-    return;
-  }
-  for (const [k, v] of Object.entries(root)) {
-    if (k === keyName) out.push(v);
-    deepCollectValues(v, keyName, out);
-  }
-}
-
-function normalizeTweetId(value) {
-  const s = String(value || '');
-  return /^\d{10,22}$/.test(s) ? s : null;
-}
-
-function pickTweetIdFromEntry(entry) {
-  const entryId = String(entry?.entryId || '');
-  const byEntryId = entryId.match(/^tweet-(\d{10,22})$/);
-  if (byEntryId) return byEntryId[1];
-
-  const result = entry?.content?.itemContent?.tweet_results?.result;
-  const direct = normalizeTweetId(result?.rest_id) || normalizeTweetId(result?.legacy?.id_str);
-  if (direct) return direct;
-
-  // TweetWithVisibilityResults の場合は tweet フィールド配下に本体がある
-  const wrapped = result?.tweet;
-  const wrappedId = normalizeTweetId(wrapped?.rest_id) || normalizeTweetId(wrapped?.legacy?.id_str);
-  if (wrappedId) return wrappedId;
-
-  return null;
-}
-
-function extractTweetIdsFromLikesResponse(json) {
-  const allEntries = [];
-  deepCollectValues(json, 'entries', allEntries);
-  const ids = [];
-  const seen = new Set();
-  for (const list of allEntries) {
-    if (!Array.isArray(list)) continue;
-    for (const entry of list) {
-      const id = pickTweetIdFromEntry(entry);
-      if (id && !seen.has(id)) {
-        seen.add(id);
-        ids.push(id);
-      }
+function rememberTweetRecords(recordsById, pageTweets) {
+  for (const item of pageTweets || []) {
+    if (!item?.id) continue;
+    if (item.record && !recordsById.has(item.id)) {
+      recordsById.set(item.id, item.record);
     }
   }
-  return ids;
 }
 
-function extractCursor(json, targetType) {
-  const allEntries = [];
-  deepCollectValues(json, 'entries', allEntries);
-  let lastFound = null;
-  for (const list of allEntries) {
-    if (!Array.isArray(list)) continue;
-    for (const entry of list) {
-      const content = entry?.content;
-      if (
-        content?.__typename === 'TimelineTimelineCursor' &&
-        content.cursorType === targetType &&
-        content.value
-      ) {
-        // instructions が複数含まれる場合があるため、最後に見つかったカーソルを優先する。
-        lastFound = String(content.value);
-      }
+function saveTweetRecordsForIds(ctx, tweetIds, recordsById) {
+  let saved = 0;
+  let skipped = 0;
+  for (const id of tweetIds) {
+    const record = recordsById.get(String(id));
+    if (!record) {
+      skipped++;
+      continue;
+    }
+    try {
+      ctx.state.tweets.saveTweetRecord(toTweetDataJson(record));
+      saved++;
+    } catch (e) {
+      logSticky(`tweets 保存失敗 ${id}: ${e.message || e}`);
     }
   }
-  return lastFound;
+  if (saved > 0) {
+    logSticky(`tweets テーブルへ詳細を保存しました: ${saved} 件` + (skipped ? `（レコードなし ${skipped} 件）` : ''));
+  } else if (tweetIds.length > 0) {
+    logSticky(`tweets へ保存できる詳細レコードがありませんでした（対象 ${tweetIds.length} 件）。`);
+  }
+  return { saved, skipped };
 }
 
 async function fetchLikesPage({
@@ -403,9 +366,10 @@ async function fetchLikesPage({
       throw new Error(`Likes API が errors を返しました: ${JSON.stringify(topErrors).slice(0, 600)}`);
     }
 
-    const tweetIds = extractTweetIdsFromLikesResponse(json);
+    const tweets = extractTweetsFromLikesResponse(json);
+    const tweetIds = tweets.map((t) => t.id);
     const nextCursor = extractCursor(json, 'Bottom');
-    return { tweetIds, nextCursor };
+    return { tweetIds, tweets, nextCursor };
   }
 }
 
@@ -413,10 +377,12 @@ async function collectNewTweetIdsViaDirectApi(boundarySequence, opts) {
   const seq = (boundarySequence || []).map(String).filter(Boolean);
   const acc = [];
   const seen = new Set();
+  const recordsById = new Map();
   let calls = 0;
   const cap = opts.noPageCap ? Number.MAX_SAFE_INTEGER : opts.maxApiPages;
   const capLabel = opts.noPageCap ? '∞' : String(cap);
   let cursor = null;
+  let usedInitialPage = false;
 
   const tryFinish = () => {
     if (seq.length === 0) {
@@ -426,6 +392,7 @@ async function collectNewTweetIdsViaDirectApi(boundarySequence, opts) {
           foundBoundary: false,
           truncated: false,
           calls,
+          recordsById,
         };
       }
       return null;
@@ -438,41 +405,49 @@ async function collectNewTweetIdsViaDirectApi(boundarySequence, opts) {
       foundBoundary: true,
       truncated: raw.length > opts.maxToCollect,
       calls,
+      recordsById,
     };
   };
 
   while (calls < cap) {
-    if (calls > 0 && opts.delayMs > 0) await sleep(opts.delayMs);
-    const page = await fetchLikesPage({
-      cookieHeader: opts.cookieHeader,
-      ct0: opts.ct0,
-      userId: opts.userId,
-      count: opts.count,
-      cursor,
-      queryId: opts.queryId,
-      features: opts.features,
-      fieldToggles: opts.fieldToggles,
-      authorization: opts.authorization,
-      accept: opts.accept,
-      referer: opts.referer,
-      userAgent: opts.userAgent,
-      xTwitterActiveUser: opts.xTwitterActiveUser,
-      xTwitterAuthType: opts.xTwitterAuthType,
-      xTwitterClientLanguage: opts.xTwitterClientLanguage,
-      maxRetries: opts.maxRetries,
-      onRateLimited: ({ attempt, maxRetries, waitMs }) => {
-        const sec = Math.ceil(waitMs / 1000);
-        renderStatusLines([
-          '── いいね差分取得（Direct API）──',
-          `API 呼び出し回数  ${calls} / ${capLabel}`,
-          `累積 ID 数  ${acc.length}`,
-          '状態  429 レート制限で待機中',
-          `再試行  ${attempt} / ${maxRetries}（待機 ${sec} 秒）`,
-        ]);
-      },
-    });
+    let page;
+    if (!usedInitialPage && opts.initialPage) {
+      page = opts.initialPage;
+      usedInitialPage = true;
+    } else {
+      if (calls > 0 && opts.delayMs > 0) await sleep(opts.delayMs);
+      page = await fetchLikesPage({
+        cookieHeader: opts.cookieHeader,
+        ct0: opts.ct0,
+        userId: opts.userId,
+        count: opts.count,
+        cursor,
+        queryId: opts.queryId,
+        features: opts.features,
+        fieldToggles: opts.fieldToggles,
+        authorization: opts.authorization,
+        accept: opts.accept,
+        referer: opts.referer,
+        userAgent: opts.userAgent,
+        xTwitterActiveUser: opts.xTwitterActiveUser,
+        xTwitterAuthType: opts.xTwitterAuthType,
+        xTwitterClientLanguage: opts.xTwitterClientLanguage,
+        maxRetries: opts.maxRetries,
+        onRateLimited: ({ attempt, maxRetries, waitMs }) => {
+          const sec = Math.ceil(waitMs / 1000);
+          renderStatusLines([
+            '── いいね差分取得（Direct API）──',
+            `API 呼び出し回数  ${calls} / ${capLabel}`,
+            `累積 ID 数  ${acc.length}`,
+            '状態  429 レート制限で待機中',
+            `再試行  ${attempt} / ${maxRetries}（待機 ${sec} 秒）`,
+          ]);
+        },
+      });
+    }
     calls++;
 
+    rememberTweetRecords(recordsById, page.tweets);
     for (const id of page.tweetIds) {
       if (!seen.has(id)) {
         seen.add(id);
@@ -504,6 +479,7 @@ async function collectNewTweetIdsViaDirectApi(boundarySequence, opts) {
     foundBoundary: false,
     truncated: acc.length > opts.maxToCollect,
     calls,
+    recordsById,
   };
 }
 
@@ -628,26 +604,30 @@ async function main() {
   resetStatusPanel();
   clearStatusPanel();
 
-  const { orderedNew, foundBoundary, truncated, calls } = await collectNewTweetIdsViaDirectApi(boundarySeq, {
-    cookieHeader,
-    ct0: cookies.ct0,
-    userId,
-    count: args.count,
-    delayMs: args.delayMs,
-    maxToCollect,
-    maxApiPages,
-    noPageCap,
-    queryId,
-    features,
-    fieldToggles,
-    authorization: authHeader,
-    accept,
-    referer,
-    userAgent,
-    xTwitterActiveUser,
-    xTwitterAuthType,
-    xTwitterClientLanguage,
-  });
+  const { orderedNew, foundBoundary, truncated, calls, recordsById } = await collectNewTweetIdsViaDirectApi(
+    boundarySeq,
+    {
+      cookieHeader,
+      ct0: cookies.ct0,
+      userId,
+      count: args.count,
+      delayMs: args.delayMs,
+      maxToCollect,
+      maxApiPages,
+      noPageCap,
+      queryId,
+      features,
+      fieldToggles,
+      authorization: authHeader,
+      accept,
+      referer,
+      userAgent,
+      xTwitterActiveUser,
+      xTwitterAuthType,
+      xTwitterClientLanguage,
+      initialPage: firstPage,
+    }
+  );
 
   markStatusDirty();
   clearStatusPanel();
@@ -663,7 +643,7 @@ async function main() {
   }
 
   logSticky(`likes API 取得回数: ${calls}, 差分件数: ${orderedNew.length}`);
-  await writeDiffOutputs(orderedNew);
+  await writeDiffOutputs(orderedNew, recordsById);
 
   if (orderedNew.length > 0 && !args.noMerge) {
     try {
@@ -671,6 +651,11 @@ async function main() {
     } catch (e) {
       console.error(`liked_tweets への登録に失敗しました: ${e.message}`);
       console.error('likes-playwright-diff.json は残しています。');
+    }
+    try {
+      saveTweetRecordsForIds(ctx, orderedNew, recordsById);
+    } catch (e) {
+      console.error(`tweets への詳細保存に失敗しました: ${e.message}`);
     }
   } else if (orderedNew.length > 0 && args.noMerge) {
     logSticky('(--no-merge のため DB は更新していません)');

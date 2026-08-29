@@ -118,9 +118,13 @@ function toTweetDataJson(record) {
   };
 }
 
+const { fromGraphqlTweet, unwrapTweetResult } = require('./from-graphql-tweet');
+
 module.exports = {
   fromTwitterDownloader,
   fromTwitterScraper,
   fromRettiwt,
+  fromGraphqlTweet,
+  unwrapTweetResult,
   toTweetDataJson,
 };

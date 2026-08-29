@@ -311,18 +311,27 @@ function printFirstRunWarning(options = {}) {
   logSticky('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 }
 
-function buildLikeExportItems(tweetIds) {
-  return tweetIds.map((tweetId) => ({
-    like: {
-      tweetId,
-      fullText: '',
-      expandedUrl: `https://twitter.com/i/web/status/${tweetId}`,
-    },
-  }));
+function buildLikeExportItems(tweetIds, recordsById = null) {
+  return tweetIds.map((tweetId) => {
+    const key = String(tweetId);
+    const rec =
+      recordsById && typeof recordsById.get === 'function'
+        ? recordsById.get(key)
+        : recordsById
+          ? recordsById[key]
+          : null;
+    return {
+      like: {
+        tweetId: key,
+        fullText: rec?.description || rec?.text || '',
+        expandedUrl: `https://twitter.com/i/web/status/${key}`,
+      },
+    };
+  });
 }
 
-async function writeDiffOutputs(tweetIds) {
-  const items = buildLikeExportItems(tweetIds);
+async function writeDiffOutputs(tweetIds, recordsById = null) {
+  const items = buildLikeExportItems(tweetIds, recordsById);
   await fs.writeJSON(paths.LIKES_DIFF_JSON, items, { spaces: 2 });
   const jsBody = JSON.stringify(items, null, 2);
   await fs.writeFile(paths.LIKES_DIFF_JS, `window.YTD.like.part0 = ${jsBody};\n`, 'utf8');
