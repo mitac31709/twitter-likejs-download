@@ -25,15 +25,9 @@ function createLikedTweetsRepo(dbFactory = getDb) {
     return db().prepare('SELECT COUNT(*) AS c FROM liked_tweets').get().c;
   }
 
-  function getMinSortOrder() {
-    const row = db().prepare('SELECT MIN(sort_order) AS m FROM liked_tweets').get();
-    return row.m ?? 0;
-  }
-
   function insertLikedTweets(tweetIds, source = 'manual') {
     if (!tweetIds.length) return 0;
     const conn = db();
-    let minOrder = getMinSortOrder();
     const now = new Date().toISOString();
     const existing = new Set(
       conn
@@ -45,18 +39,29 @@ function createLikedTweetsRepo(dbFactory = getDb) {
         .all(...tweetIds)
         .map((r) => r.tweet_id)
     );
-    const toAdd = tweetIds.filter((id) => !existing.has(String(id)));
+    const toAdd = [];
+    for (const id of tweetIds) {
+      const key = String(id);
+      if (existing.has(key)) continue;
+      existing.add(key);
+      toAdd.push(key);
+    }
     if (!toAdd.length) return 0;
 
+    const minRow = conn.prepare('SELECT MIN(sort_order) AS m FROM liked_tweets').get();
     const insert = conn.prepare(
       'INSERT OR IGNORE INTO liked_tweets (tweet_id, sort_order, source, added_at) VALUES (?, ?, ?, ?)'
     );
     const tx = conn.transaction((ids) => {
+      // ids は新しいいいね順。小さい sort_order が browse の先頭になる。
+      let order = minRow.m == null ? 0 : minRow.m - ids.length;
       let added = 0;
       for (const id of ids) {
-        minOrder -= 1;
-        const r = insert.run(String(id), minOrder, source, now);
-        if (r.changes) added++;
+        const r = insert.run(id, order, source, now);
+        if (r.changes) {
+          added++;
+          order += 1;
+        }
       }
       return added;
     });

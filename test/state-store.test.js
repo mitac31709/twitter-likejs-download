@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const { openDatabase } = require('../src/lib/db');
 const { createStateStore } = require('../src/lib/state-store');
+const { repairReversedPrependedLikes } = require('../src/lib/migrations');
 const { ERROR_TYPES } = require('../src/lib/error-types');
 
 describe('state-store', () => {
@@ -99,10 +100,27 @@ describe('state-store', () => {
     const added = state.liked.insertLikedTweets(['100', '200'], 'test');
     assert.equal(added, 2);
     assert.equal(state.liked.getLikedCount(), 2);
+    assert.deepEqual(state.liked.getTopLikedTweetIds(2), ['100', '200']);
+    const more = state.liked.insertLikedTweets(['50', '100', '75'], 'test');
+    assert.equal(more, 2);
+    assert.deepEqual(state.liked.getTopLikedTweetIds(4), ['50', '75', '100', '200']);
     state.checkpoint.saveCheckpoint({ previousTopTweetId: '100', topTweetIds5: ['100', '200'] });
     const cp = state.checkpoint.loadCheckpoint();
     assert.equal(cp.previousTopTweetId, '100');
     assert.deepEqual(cp.topTweetIds5, ['100', '200']);
+  });
+
+  it('flips only prepended like batches back to newest-first', () => {
+    db.prepare(
+      `INSERT INTO liked_tweets (tweet_id, sort_order, source, added_at) VALUES
+        ('base', 0, 'export', '2026-07-09T00:00:00.000Z'),
+        ('oldest', -3, 'api-direct', '2026-09-22T00:00:00.000Z'),
+        ('mid', -2, 'api-direct', '2026-09-22T00:00:00.000Z'),
+        ('newest', -1, 'api-direct', '2026-09-22T00:00:00.000Z')`
+    ).run();
+    assert.equal(repairReversedPrependedLikes(db), 1);
+    assert.deepEqual(state.liked.getTopLikedTweetIds(4), ['newest', 'mid', 'oldest', 'base']);
+    assert.equal(db.prepare('SELECT sort_order FROM liked_tweets WHERE tweet_id = ?').get('base').sort_order, 0);
   });
 
   it('saves and loads tweet records', () => {

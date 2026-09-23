@@ -1,6 +1,6 @@
 'use strict';
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 const DDL = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -199,6 +199,38 @@ function migrateToV6(db) {
   `);
 }
 
+/**
+ * insertLikedTweets は一時期、新しい順の配列を歩きながら sort_order を減らしていた。
+ * そのバッチは browse（sort_order 昇順）で逆に出る。
+ * 一括取り込みは sort_order 0 以上なので触らない。前置されたバッチだけ、同じ added_at 内で番号を反転する。
+ */
+function repairReversedPrependedLikes(db) {
+  const groups = db
+    .prepare(
+      `SELECT source, added_at, MIN(sort_order) AS min_o, MAX(sort_order) AS max_o
+       FROM liked_tweets
+       GROUP BY source, added_at
+       HAVING MAX(sort_order) < 0`
+    )
+    .all();
+  const update = db.prepare(
+    `UPDATE liked_tweets
+     SET sort_order = ? - sort_order
+     WHERE source IS ? AND added_at IS ?`
+  );
+  const tx = db.transaction(() => {
+    for (const g of groups) {
+      update.run(g.min_o + g.max_o, g.source, g.added_at);
+    }
+  });
+  tx();
+  return groups.length;
+}
+
+function migrateToV7(db) {
+  repairReversedPrependedLikes(db);
+}
+
 function runMigrations(db) {
   db.exec(DDL);
   let version = currentVersion(db);
@@ -239,12 +271,18 @@ function runMigrations(db) {
     migrateToV6(db);
     require('./repositories/users').rebuildUsers(db);
     db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (6)').run();
+    version = 6;
   } else {
     migrateToV6(db);
+  }
+  if (version < 7) {
+    migrateToV7(db);
+    db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (7)').run();
   }
 }
 
 module.exports = {
   SCHEMA_VERSION,
   runMigrations,
+  repairReversedPrependedLikes,
 };
