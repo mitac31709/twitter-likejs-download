@@ -268,6 +268,39 @@ describe('viewer queries', () => {
     assert.equal(listed.items[0].profile_image_url, 'https://pbs.twimg.com/profile_images/111/alice_normal.jpg');
   });
 
+  it('fills a missing tweet avatar from the users table', () => {
+    state.tweets.saveTweetRecord({
+      id: '400',
+      createdAt: '2024-07-01T00:00:00.000Z',
+      description: 'no avatar on tweet',
+      author: { username: 'cara', name: 'Cara' },
+      media: [],
+    });
+    db.prepare(
+      `INSERT INTO liked_tweets (tweet_id, sort_order, source, added_at) VALUES ('400', 3, 'test', '2024-01-04T00:00:00.000Z')`
+    ).run();
+    db.prepare('UPDATE users SET profile_image_url = ? WHERE username = ?').run(
+      'https://pbs.twimg.com/profile_images/9/cara_normal.jpg',
+      'cara'
+    );
+    assert.equal(
+      queries.listTweets({ author: 'cara' }).items[0].profile_image_url,
+      'https://pbs.twimg.com/profile_images/9/cara_normal.jpg'
+    );
+    assert.equal(
+      queries.getTweet('400').profile_image_url,
+      'https://pbs.twimg.com/profile_images/9/cara_normal.jpg'
+    );
+    db.prepare('UPDATE users SET profile_image_url = ? WHERE username = ?').run(
+      'https://pbs.twimg.com/profile_images/9/replaced.jpg',
+      'alice'
+    );
+    assert.equal(
+      queries.listTweets({ author: 'alice' }).items[0].profile_image_url,
+      'https://pbs.twimg.com/profile_images/111/alice_normal.jpg'
+    );
+  });
+
   it('lists media and errors', () => {
     const media = queries.listMedia({});
     assert.equal(media.total, 1);

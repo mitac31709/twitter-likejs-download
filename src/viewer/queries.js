@@ -41,6 +41,9 @@ function createViewerQueries(db) {
     json_extract(t.details_json, '$.author.profile_image_url'),
     json_extract(t.details_json, '$.author.profileImageURL')
   )`;
+  const feedProfileExpr = hasUsers
+    ? `COALESCE(${profileImageExpr}, u.profile_image_url)`
+    : profileImageExpr;
 
   const TWITTER_EPOCH_MS = 1288834974657;
   const TWEET_MS = `((CAST(lt.tweet_id AS INTEGER) >> 22) + ${TWITTER_EPOCH_MS})`;
@@ -574,9 +577,11 @@ function createViewerQueries(db) {
   }
 
   function tweetFromSql(whereSql) {
+    const usersJoin = hasUsers ? 'LEFT JOIN users u ON u.username = t.author_username' : '';
     return `
       FROM liked_tweets lt
       LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id
+      ${usersJoin}
       LEFT JOIN tweet_status ts ON ts.tweet_id = lt.tweet_id
       LEFT JOIN tweet_errors te ON te.tweet_id = lt.tweet_id
       ${whereSql}
@@ -645,7 +650,7 @@ function createViewerQueries(db) {
            t.author_name,
            ${authorIdCol},
            ${followingCol},
-           ${profileImageExpr} AS profile_image_url,
+           ${feedProfileExpr} AS profile_image_url,
            t.text,
            t.created_at,
            t.fetched_at,
@@ -760,6 +765,14 @@ function createViewerQueries(db) {
       )
       .all(id);
 
+    let profileImageUrl = extractProfileImageUrl(record && record.author);
+    if (!profileImageUrl && hasUsers && row.author_username) {
+      const user = db
+        .prepare('SELECT profile_image_url FROM users WHERE username = ?')
+        .get(row.author_username);
+      profileImageUrl = user?.profile_image_url || null;
+    }
+
     return {
       tweet_id: row.tweet_id || row.liked_id || id,
       sort_order: row.sort_order,
@@ -770,7 +783,7 @@ function createViewerQueries(db) {
       author_id: hasAuthorId
         ? row.author_id || extractAuthorId(record && record.author)
         : extractAuthorId(record && record.author),
-      profile_image_url: extractProfileImageUrl(record && record.author),
+      profile_image_url: profileImageUrl,
       text: row.text,
       created_at: row.created_at,
       fetched_at: row.fetched_at,
