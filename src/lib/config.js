@@ -10,7 +10,7 @@ let _cachedConfig = null;
 
 function ensureEnvLoaded() {
   if (_envLoaded) return;
-  dotenv.config({ path: paths.ENV_FILE });
+  dotenv.config({ path: paths.ENV_FILE, quiet: true });
   _envLoaded = true;
 }
 

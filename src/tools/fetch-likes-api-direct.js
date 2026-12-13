@@ -37,6 +37,7 @@ const {
 } = require('../lib/likes-sync');
 const { extractTweetsFromLikesResponse, extractCursor } = require('../lib/twitter/likes-response');
 const { toTweetDataJson } = require('../lib/twitter/normalize');
+const { PUBLIC_BEARER, USER_AGENT } = require('../lib/twitter/x-graphql');
 
 ensureEnvLoaded();
 const _cfg = resolveConfig();
@@ -46,11 +47,6 @@ const DEFAULT_COUNT = 40;
 const MAX_COUNT = 100;
 const DEFAULT_DELAY_MS = _cfg.likes.defaultRequestDelayMs;
 const MAX_API_PAGES = _cfg.likes.maxLikePages;
-const USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36';
-// X ウェブクライアントと同じ公開 Bearer（rettiwt-api AuthCredential と同一。%3D は意図的）
-const PUBLIC_BEARER =
-  'AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA';
 const DEFAULT_MAX_RETRIES = 60;
 const DEFAULT_RETRY_AFTER_MS = 3000;
 const MAX_RETRY_AFTER_MS = 10 * 60 * 1000;

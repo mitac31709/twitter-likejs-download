@@ -1,6 +1,6 @@
 'use strict';
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 const DDL = `
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -112,7 +112,7 @@ function migrateToV2(db) {
   `);
 }
 
-function migrateToV3(db) {
+function ensureV3Schema(db) {
   const cols = [
     ['favorite_count', 'INTEGER'],
     ['retweet_count', 'INTEGER'],
@@ -124,6 +124,15 @@ function migrateToV3(db) {
       db.exec(`ALTER TABLE tweets ADD COLUMN ${name} ${type}`);
     }
   }
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_tweets_favorite_count ON tweets(favorite_count);
+    CREATE INDEX IF NOT EXISTS idx_tweets_retweet_count ON tweets(retweet_count);
+    CREATE INDEX IF NOT EXISTS idx_tweets_reply_count ON tweets(reply_count);
+    CREATE INDEX IF NOT EXISTS idx_tweets_view_count ON tweets(view_count);
+  `);
+}
+
+function backfillV3Counts(db) {
   db.exec(`
     UPDATE tweets SET
       favorite_count = CAST(json_extract(details_json, '$.statistics.favoriteCount') AS INTEGER),
@@ -137,11 +146,12 @@ function migrateToV3(db) {
         OR reply_count IS NULL
         OR view_count IS NULL
       );
-    CREATE INDEX IF NOT EXISTS idx_tweets_favorite_count ON tweets(favorite_count);
-    CREATE INDEX IF NOT EXISTS idx_tweets_retweet_count ON tweets(retweet_count);
-    CREATE INDEX IF NOT EXISTS idx_tweets_reply_count ON tweets(reply_count);
-    CREATE INDEX IF NOT EXISTS idx_tweets_view_count ON tweets(view_count);
   `);
+}
+
+function migrateToV3(db) {
+  ensureV3Schema(db);
+  backfillV3Counts(db);
 }
 
 function migrateToV4(db) {
@@ -231,6 +241,16 @@ function migrateToV7(db) {
   repairReversedPrependedLikes(db);
 }
 
+function migrateToV8(db) {
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_tweets_has_media ON tweets(has_media) WHERE has_media = 1;
+    CREATE INDEX IF NOT EXISTS idx_media_items_type ON media_items(media_type);
+    CREATE INDEX IF NOT EXISTS idx_liked_tweets_id_int ON liked_tweets(CAST(tweet_id AS INTEGER));
+    CREATE INDEX IF NOT EXISTS idx_tweets_id_int ON tweets(CAST(tweet_id AS INTEGER));
+    CREATE INDEX IF NOT EXISTS idx_media_items_id_int ON media_items(CAST(tweet_id AS INTEGER), position);
+  `);
+}
+
 function runMigrations(db) {
   db.exec(DDL);
   let version = currentVersion(db);
@@ -251,7 +271,9 @@ function runMigrations(db) {
     db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (3)').run();
     version = 3;
   } else {
-    migrateToV3(db);
+    // Schema/index ensure only: the expensive full-table backfill (json_extract
+    // over every tweet) must not re-run on every open once version >= 3.
+    ensureV3Schema(db);
   }
   if (version < 4) {
     migrateToV4(db);
@@ -278,6 +300,15 @@ function runMigrations(db) {
   if (version < 7) {
     migrateToV7(db);
     db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (7)').run();
+    version = 7;
+  }
+  if (version < 8) {
+    migrateToV8(db);
+    db.prepare('INSERT OR REPLACE INTO schema_migrations (version) VALUES (8)').run();
+    version = 8;
+  } else {
+    // Idempotent ensure only (CREATE INDEX IF NOT EXISTS is a cheap no-op when present).
+    migrateToV8(db);
   }
 }
 

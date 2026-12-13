@@ -4,6 +4,10 @@ const http = require('http');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const os = require('os');
+const zlib = require('zlib');
+const { promisify } = require('util');
+
+const gzipAsync = promisify(zlib.gzip);
 const path = require('path');
 const { spawn } = require('child_process');
 const Database = require('better-sqlite3');
@@ -29,21 +33,79 @@ function openReadonlyDb(dbPath) {
   }
   const db = new Database(dbPath, { readonly: true, fileMustExist: true });
   db.pragma('query_only = ON');
+  db.pragma('cache_size = -65536');
+  db.pragma('mmap_size = 268435456');
+  db.pragma('temp_store = MEMORY');
   return db;
 }
 
-function sendJson(res, status, body) {
-  const json = JSON.stringify(body);
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Content-Length': Buffer.byteLength(json),
-  });
-  res.end(json);
+function acceptsGzip(req) {
+  return !!(
+    req &&
+    req.headers &&
+    /\bgzip\b/i.test(req.headers['accept-encoding'] || '')
+  );
 }
 
-function sendError(res, status, message) {
-  sendJson(res, status, { error: message });
+function isResLike(value) {
+  return !!(
+    value &&
+    typeof value.writeHead === 'function' &&
+    typeof value.end === 'function' &&
+    !value.headers
+  );
+}
+
+async function sendJson(req, res, status, body) {
+  // Backwards-compatible overload: sendJson(res, status, body)
+  if (isResLike(req)) {
+    body = status;
+    status = res;
+    res = req;
+    req = null;
+  }
+  const json = JSON.stringify(body);
+  const payload = Buffer.from(json, 'utf8');
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  };
+  if (payload.length >= 1024 && acceptsGzip(req)) {
+    try {
+      const compressed = await gzipAsync(payload);
+      headers['Content-Encoding'] = 'gzip';
+      headers.Vary = 'Accept-Encoding';
+      headers['Content-Length'] = compressed.length;
+      res.writeHead(status, headers);
+      res.end(compressed);
+      return;
+    } catch {
+      /* fall through to plain response */
+    }
+  }
+  headers['Content-Length'] = payload.length;
+  res.writeHead(status, headers);
+  res.end(payload);
+}
+
+async function sendError(req, res, status, message) {
+  // Backwards-compatible overload: sendError(res, status, message)
+  if (isResLike(req)) {
+    message = status;
+    status = res;
+    res = req;
+    req = null;
+  }
+  await sendJson(req, res, status, { error: message });
+}
+
+async function fileExists(filePath) {
+  try {
+    await fsp.access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function parseUrl(req) {
@@ -80,24 +142,68 @@ function contentTypeForStatic(filePath) {
   }
 }
 
-async function serveStatic(res, urlPath) {
+const STATIC_COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg']);
+
+async function serveStatic(req, res, urlPath) {
+  // Backwards-compatible overload: serveStatic(res, urlPath)
+  if (isResLike(req)) {
+    urlPath = res;
+    res = req;
+    req = null;
+  }
   const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\//, '');
   const full = path.resolve(PUBLIC_DIR, rel);
   if (full !== PUBLIC_DIR && !isInsideDir(PUBLIC_DIR, full)) {
-    sendError(res, 403, 'forbidden');
+    await sendError(req, res, 403, 'forbidden');
     return;
   }
+  let st;
   try {
-    const data = await fsp.readFile(full);
-    res.writeHead(200, {
-      'Content-Type': contentTypeForStatic(full),
-      'Cache-Control': 'no-store',
-      'Content-Length': data.length,
-    });
-    res.end(data);
+    st = await fsp.stat(full);
+    if (!st.isFile()) throw new Error('not a file');
   } catch {
-    sendError(res, 404, 'not found');
+    await sendError(req, res, 404, 'not found');
+    return;
   }
+  const etag = `W/"${st.size}-${Math.trunc(st.mtimeMs)}"`;
+  if (req && req.headers && req.headers['if-none-match'] === etag) {
+    res.writeHead(304, {
+      ETag: etag,
+      'Cache-Control': 'no-cache',
+    });
+    res.end();
+    return;
+  }
+  let data;
+  try {
+    data = await fsp.readFile(full);
+  } catch {
+    await sendError(req, res, 404, 'not found');
+    return;
+  }
+  const ext = path.extname(full).toLowerCase();
+  const compressible = STATIC_COMPRESSIBLE.has(ext) && data.length >= 1024;
+  const headers = {
+    'Content-Type': contentTypeForStatic(full),
+    'Cache-Control': 'no-cache',
+    ETag: etag,
+  };
+  if (compressible) headers.Vary = 'Accept-Encoding';
+  if (compressible && acceptsGzip(req)) {
+    try {
+      const compressed = await gzipAsync(data);
+      headers['Content-Encoding'] = 'gzip';
+      headers['Content-Length'] = compressed.length;
+      res.writeHead(200, headers);
+      res.end(compressed);
+      return;
+    } catch {
+      /* fall through to plain response */
+    }
+  }
+  headers['Content-Length'] = data.length;
+  res.writeHead(200, headers);
+  res.end(data);
 }
 
 function pickDiskFile(downloadsDir, tweetId, guessed) {
@@ -128,19 +234,218 @@ function filePayload(tweetId, file) {
 
 const imageMetaCache = new Map();
 
+// Fast dependency-free header parser: reads only the first 64 KB to get
+// dimensions for PNG / GIF / WebP / JPEG (incl. EXIF orientation swap).
+// Returns { width, height, format } or null when the header reader can't tell.
+async function readImageDimensionsFast(absPath) {
+  let fh = null;
+  try {
+    fh = await fsp.open(absPath, 'r');
+    const buf = Buffer.alloc(65536);
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+    if (bytesRead < 10) return null;
+    const b = buf.subarray(0, bytesRead);
+    const n = b.length;
+
+    // PNG: 8-byte signature, then IHDR chunk (length, "IHDR", w/h BE)
+    if (
+      n >= 24 &&
+      b[0] === 0x89 &&
+      b[1] === 0x50 &&
+      b[2] === 0x4e &&
+      b[3] === 0x47 &&
+      b[4] === 0x0d &&
+      b[5] === 0x0a &&
+      b[6] === 0x1a &&
+      b[7] === 0x0a &&
+      b.toString('ascii', 12, 16) === 'IHDR'
+    ) {
+      const width = b.readUInt32BE(16);
+      const height = b.readUInt32BE(20);
+      if (width && height) return { width, height, format: 'png' };
+      return null;
+    }
+
+    // GIF: "GIF87a"/"GIF89a", width/height LE u16 at 6/8
+    if (
+      n >= 10 &&
+      b.toString('ascii', 0, 3) === 'GIF' &&
+      (b.toString('ascii', 3, 6) === '87a' || b.toString('ascii', 3, 6) === '89a')
+    ) {
+      const width = b.readUInt16LE(6);
+      const height = b.readUInt16LE(8);
+      if (width && height) return { width, height, format: 'gif' };
+      return null;
+    }
+
+    // WebP: "RIFF"...."WEBP", then chunks (VP8X / VP8 / VP8L)
+    if (
+      n >= 20 &&
+      b.toString('ascii', 0, 4) === 'RIFF' &&
+      b.toString('ascii', 8, 12) === 'WEBP'
+    ) {
+      let off = 12;
+      while (off + 8 <= n) {
+        const fourcc = b.toString('ascii', off, off + 4);
+        const chunkSize = b.readUInt32LE(off + 4);
+        const data = off + 8;
+        if (fourcc === 'VP8X' && data + 10 <= n) {
+          const width = b.readUIntLE(data + 4, 3) + 1;
+          const height = b.readUIntLE(data + 7, 3) + 1;
+          if (width && height) return { width, height, format: 'webp' };
+        } else if (fourcc === 'VP8 ' && data + 10 <= n) {
+          // frame tag (3) + magic 9d 01 2a (3), then w/h u16le & 0x3fff (low 2 bits are scaling)
+          const width = b.readUInt16LE(data + 6) & 0x3fff;
+          const height = b.readUInt16LE(data + 8) & 0x3fff;
+          if (width && height) return { width, height, format: 'webp' };
+        } else if (fourcc === 'VP8L' && data + 5 <= n) {
+          if (b[data] === 0x2f) {
+            const v = b.readUInt32LE(data + 1);
+            const width = (v & 0x3fff) + 1;
+            const height = ((v >> 14) & 0x3fff) + 1;
+            if (width && height) return { width, height, format: 'webp' };
+          }
+        } else if (fourcc === 'VP8X' || fourcc === 'VP8 ' || fourcc === 'VP8L') {
+          return null;
+        }
+        // Advance to next chunk (chunk data padded to even size)
+        const advance = 8 + chunkSize + (chunkSize % 2);
+        if (!advance || advance <= 0) break;
+        off += advance;
+        if (off >= n) break;
+      }
+      return null;
+    }
+
+    // JPEG: SOI then marker segments; look for APP1 EXIF orientation + SOF
+    if (n >= 4 && b[0] === 0xff && b[1] === 0xd8) {
+      let orientation = 1;
+      let off = 2;
+      while (off + 4 <= n) {
+        if (b[off] !== 0xff) break;
+        let marker = b[off + 1];
+        // Skip padding 0xFF bytes
+        while (marker === 0xff && off + 2 < n) {
+          off++;
+          marker = b[off + 1];
+        }
+        if (marker === undefined) break;
+        // Standalone markers (no length): RSTn, TEM, SOI
+        if ((marker >= 0xd0 && marker <= 0xd9) || marker === 0x01) {
+          if (marker === 0xd9) break; // EOI
+          off += 2;
+          continue;
+        }
+        if (marker === 0xda) break; // SOS: scan data starts, no SOF found
+        const segLen = b.readUInt16BE(off + 2); // includes the 2 length bytes
+        if (segLen < 2) break;
+        const segData = off + 4;
+        const segEnd = off + 2 + segLen; // exclusive
+
+        if (marker === 0xe1 && segData + 6 <= n && b.toString('ascii', segData, segData + 4) === 'Exif') {
+          // TIFF header after "Exif\0\0"
+          const tiff = segData + 6;
+          if (tiff + 8 <= n) {
+            const little = b[tiff] === 0x49 && b[tiff + 1] === 0x49; // "II"
+            const big = b[tiff] === 0x4d && b[tiff + 1] === 0x4d; // "MM"
+            if (little || big) {
+              const u16 = (o) => (little ? b.readUInt16LE(o) : b.readUInt16BE(o));
+              const u32 = (o) => (little ? b.readUInt32LE(o) : b.readUInt32BE(o));
+              try {
+                if (u16(tiff + 2) === 42) {
+                  const ifdOff = tiff + u32(tiff + 4);
+                  if (ifdOff + 2 <= n) {
+                    const count = u16(ifdOff);
+                    for (let i = 0; i < count; i++) {
+                      const entry = ifdOff + 2 + i * 12;
+                      if (entry + 12 > n || entry + 12 > segEnd) break;
+                      const tag = u16(entry);
+                      if (tag === 0x0112) {
+                        const type = u16(entry + 2);
+                        const cnt = u32(entry + 4);
+                        if (type === 3 && cnt >= 1) {
+                          orientation = u16(entry + 8);
+                        } else if (type === 4 && cnt >= 1) {
+                          orientation = u32(entry + 8);
+                        }
+                        break;
+                      }
+                    }
+                  }
+                }
+              } catch {
+                /* ignore malformed EXIF */
+              }
+            }
+          }
+        }
+
+        const isSof =
+          marker >= 0xc0 &&
+          marker <= 0xcf &&
+          marker !== 0xc4 &&
+          marker !== 0xc8 &&
+          marker !== 0xcc;
+        if (isSof) {
+          if (segData + 5 > n) return null;
+          const height = b.readUInt16BE(segData + 1);
+          const width = b.readUInt16BE(segData + 3);
+          if (!width || !height) return null;
+          const swap = orientation >= 5 && orientation <= 8;
+          return {
+            width: swap ? height : width,
+            height: swap ? width : height,
+            format: 'jpeg',
+          };
+        }
+        off += 2 + segLen;
+      }
+      return null;
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    if (fh) {
+      try {
+        await fh.close();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
 async function imageMetaFor(absPath, mtimeMs) {
   const key = `${absPath}|${mtimeMs}`;
-  if (imageMetaCache.has(key)) return imageMetaCache.get(key);
-  let info = null;
-  try {
-    const meta = await sharp(absPath, { failOn: 'none' }).rotate().metadata();
-    if (meta.width && meta.height) {
-      info = { width: meta.width, height: meta.height, format: meta.format || null };
-    }
-  } catch {
-    info = null;
+  if (imageMetaCache.has(key)) {
+    const hit = imageMetaCache.get(key);
+    // LRU touch: move to most-recent position
+    imageMetaCache.delete(key);
+    imageMetaCache.set(key, hit);
+    return hit;
   }
-  if (imageMetaCache.size > 5000) imageMetaCache.clear();
+  let info = await readImageDimensionsFast(absPath);
+  if (!info) {
+    try {
+      const meta = await sharp(absPath, { failOn: 'none' }).rotate().metadata();
+      if (meta.width && meta.height) {
+        info = { width: meta.width, height: meta.height, format: meta.format || null };
+      }
+    } catch {
+      info = null;
+    }
+  }
+  if (imageMetaCache.size > 10000) {
+    let evict = Math.min(1000, imageMetaCache.size);
+    const oldest = imageMetaCache.keys();
+    while (evict > 0) {
+      const next = oldest.next();
+      if (next.done) break;
+      imageMetaCache.delete(next.value);
+      evict--;
+    }
+  }
   imageMetaCache.set(key, info);
   return info;
 }
@@ -178,18 +483,111 @@ async function attachMediaItem(downloadsDir, item) {
   return { ...item, file: chosen, files: payloads };
 }
 
-async function serveMediaFile(res, absPath, filename, { download = false } = {}) {
+async function serveMediaFile(req, res, absPath, filename, { download = false } = {}) {
+  // Backwards-compatible overload: serveMediaFile(res, absPath, filename, opts)
+  if (isResLike(req)) {
+    const opts = filename && typeof filename === 'object' ? filename : {};
+    filename = absPath;
+    absPath = res;
+    res = req;
+    req = null;
+    download = !!opts.download;
+  }
   const st = await fsp.stat(absPath);
   const mime = mimeFor(filename);
+  const etag = `W/"${st.size}-${Math.trunc(st.mtimeMs)}"`;
+  const lastModified = st.mtime.toUTCString();
   const headers = {
     'Content-Type': mime,
-    'Content-Length': st.size,
     'Cache-Control': 'public, max-age=86400',
-    'Last-Modified': st.mtime.toUTCString(),
+    'Last-Modified': lastModified,
+    ETag: etag,
+    'Accept-Ranges': 'bytes',
   };
   if (download) {
     headers['Content-Disposition'] = `attachment; filename="${filename.replace(/"/g, '')}"`;
   }
+
+  // Conditional requests (skipped for downloads, per spec)
+  if (
+    !download &&
+    req &&
+    req.headers &&
+    (req.headers['if-none-match'] === etag ||
+      req.headers['if-modified-since'] === lastModified)
+  ) {
+    const notModifiedHeaders = {
+      ETag: etag,
+      'Cache-Control': 'public, max-age=86400',
+      'Last-Modified': lastModified,
+      'Accept-Ranges': 'bytes',
+    };
+    if (download) {
+      notModifiedHeaders['Content-Disposition'] = headers['Content-Disposition'];
+    }
+    res.writeHead(304, notModifiedHeaders);
+    res.end();
+    return;
+  }
+
+  // Range requests (video seeking / resumable streaming)
+  const rangeHeader = req && req.headers ? req.headers.range : undefined;
+  if (rangeHeader) {
+    const total = st.size;
+    let start = 0;
+    let end = total - 1;
+    let valid = true;
+    const m = String(rangeHeader).trim().match(/^bytes=(\d*)-(\d*)$/i);
+    if (!m || total === 0 || (m[1] === '' && m[2] === '')) {
+      valid = false;
+    } else if (m[1] === '') {
+      // Suffix range: last N bytes
+      const suffix = Number(m[2]);
+      if (!Number.isSafeInteger(suffix) || suffix <= 0) {
+        valid = false;
+      } else {
+        start = Math.max(0, total - suffix);
+        end = total - 1;
+      }
+    } else {
+      start = Number(m[1]);
+      end = m[2] === '' ? total - 1 : Number(m[2]);
+      if (
+        !Number.isSafeInteger(start) ||
+        !Number.isSafeInteger(end) ||
+        start < 0 ||
+        end < start ||
+        start >= total
+      ) {
+        valid = false;
+      } else if (end >= total) {
+        end = total - 1;
+      }
+    }
+    if (!valid) {
+      res.writeHead(416, {
+        'Content-Range': `bytes */${total}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': 0,
+        ETag: etag,
+        'Last-Modified': lastModified,
+        'Cache-Control': 'public, max-age=86400',
+      });
+      res.end();
+      return;
+    }
+    const rangeHeaders = {
+      ...headers,
+      'Content-Length': end - start + 1,
+      'Content-Range': `bytes ${start}-${end}/${total}`,
+      'Accept-Ranges': 'bytes',
+    };
+    res.writeHead(206, rangeHeaders);
+    fs.createReadStream(absPath, { start, end }).pipe(res);
+    return;
+  }
+
+  headers['Content-Length'] = st.size;
   res.writeHead(200, headers);
   fs.createReadStream(absPath).pipe(res);
 }
@@ -305,7 +703,7 @@ function createViewerServer(options = {}) {
   fs.mkdirSync(cacheDir, { recursive: true });
   const db = options.db || openReadonlyDb(dbPath);
   const queries = createViewerQueries(db);
-  const thumbs = createThumbLimiter(2);
+  const thumbs = createThumbLimiter(Math.min(4, Math.max(2, os.cpus().length - 1)));
   const ownsDb = !options.db;
 
   async function handleApi(req, res, url) {
@@ -313,30 +711,32 @@ function createViewerServer(options = {}) {
     const q = Object.fromEntries(url.searchParams.entries());
 
     if (req.method === 'GET' && p === '/api/meta') {
-      sendJson(res, 200, {
+      await sendJson(req, res, 200, {
         handle,
         dbPath,
         downloadsDir,
         readonly: true,
         follow_ready: queries.followReady,
         archive: queries.getArchiveMeta(),
-        archive_counts: queries.getStats().archive,
+        archive_counts: queries.archiveCounts ? queries.archiveCounts() : queries.getStats().archive,
+        date_bounds: queries.getDateBounds ? queries.getDateBounds() : null,
       });
       return;
     }
 
     if (req.method === 'GET' && p === '/api/stats') {
-      sendJson(res, 200, queries.getStats());
+      await sendJson(req, res, 200, queries.getStats());
       return;
     }
 
     if (req.method === 'GET' && p === '/api/dashboard') {
-      sendJson(res, 200, queries.getDashboard({ from: q.from, to: q.to }));
+      await sendJson(req, res, 200, queries.getDashboard({ from: q.from, to: q.to }));
       return;
     }
 
     if (req.method === 'GET' && p === '/api/authors') {
-      sendJson(
+      await sendJson(
+        req,
         res,
         200,
         queries.listAuthors({ q: q.q, limit: q.limit, offset: q.offset, following: q.following })
@@ -349,20 +749,20 @@ function createViewerServer(options = {}) {
       const username = decodeURIComponent(authorMatch[1]).replace(/^@/, '');
       const author = queries.getAuthor(username);
       if (!author) {
-        sendError(res, 404, '投稿者が見つかりません');
+        await sendError(req, res, 404, '投稿者が見つかりません');
         return;
       }
       author.recent_media = await Promise.all(
         (author.recent_media || []).map((item) => attachMediaItem(downloadsDir, item))
       );
-      sendJson(res, 200, author);
+      await sendJson(req, res, 200, author);
       return;
     }
 
     if (req.method === 'GET' && p === '/api/tweets') {
       const result = queries.listTweets(q);
       result.items = await Promise.all(result.items.map((item) => attachTweetFiles(downloadsDir, item)));
-      sendJson(res, 200, result);
+      await sendJson(req, res, 200, result);
       return;
     }
 
@@ -379,7 +779,7 @@ function createViewerServer(options = {}) {
         q.date,
         q.dir
       );
-      sendJson(res, 200, { date });
+      await sendJson(req, res, 200, { date });
       return;
     }
 
@@ -387,28 +787,29 @@ function createViewerServer(options = {}) {
     if (req.method === 'GET' && tweetMatch) {
       const tweet = queries.getTweet(tweetMatch[1]);
       if (!tweet) {
-        sendError(res, 404, 'ツイートが見つかりません');
+        await sendError(req, res, 404, 'ツイートが見つかりません');
         return;
       }
       const attached = await attachTweetFiles(downloadsDir, tweet);
-      sendJson(res, 200, attached);
+      await sendJson(req, res, 200, attached);
       return;
     }
 
     if (req.method === 'GET' && p === '/api/media') {
       const result = queries.listMedia(q);
       result.items = await Promise.all(result.items.map((item) => attachMediaItem(downloadsDir, item)));
-      sendJson(res, 200, result);
+      await sendJson(req, res, 200, result);
       return;
     }
 
     if (req.method === 'GET' && p === '/api/errors') {
-      sendJson(res, 200, queries.listErrors(q));
+      await sendJson(req, res, 200, queries.listErrors(q));
       return;
     }
 
     if (req.method === 'GET' && p === '/api/follow-graph') {
-      sendJson(
+      await sendJson(
+        req,
         res,
         200,
         queries.getFollowGraphNetwork({
@@ -423,24 +824,24 @@ function createViewerServer(options = {}) {
     }
 
     if (req.method === 'GET' && p === '/api/tables') {
-      sendJson(res, 200, { items: queries.listTables() });
+      await sendJson(req, res, 200, { items: queries.listTables() });
       return;
     }
 
     const tableMatch = p.match(/^\/api\/tables\/([^/]+)$/);
     if (req.method === 'GET' && tableMatch) {
       const name = decodeURIComponent(tableMatch[1]);
-      sendJson(res, 200, queries.browseTable(name, q));
+      await sendJson(req, res, 200, queries.browseTable(name, q));
       return;
     }
 
     if (req.method === 'POST' && p === '/api/sql') {
       const body = await readJsonBody(req);
-      sendJson(res, 200, queries.runSelect(body.sql || ''));
+      await sendJson(req, res, 200, queries.runSelect(body.sql || ''));
       return;
     }
 
-    sendError(res, 404, 'not found');
+    await sendError(req, res, 404, 'not found');
   }
 
   async function handleMedia(req, res, url) {
@@ -448,25 +849,25 @@ function createViewerServer(options = {}) {
     const thumbMatch = url.pathname.match(/^\/thumb\/([^/]+)\/([^/]+)$/);
     const match = mediaMatch || thumbMatch;
     if (!match) {
-      sendError(res, 404, 'not found');
+      await sendError(req, res, 404, 'not found');
       return;
     }
     const tweetId = assertSafeTweetId(decodeURIComponent(match[1]));
     const filename = assertSafeFilename(decodeURIComponent(match[2]));
     const absPath = resolveTweetFile(downloadsDir, tweetId, filename);
-    if (!fs.existsSync(absPath)) {
-      sendError(res, 404, 'file not found');
+    if (!(await fileExists(absPath))) {
+      await sendError(req, res, 404, 'file not found');
       return;
     }
 
     if (mediaMatch) {
-      await serveMediaFile(res, absPath, filename, { download: url.searchParams.get('download') === '1' });
+      await serveMediaFile(req, res, absPath, filename, { download: url.searchParams.get('download') === '1' });
       return;
     }
 
     const kind = kindOf(filename);
     if (kind !== 'image') {
-      sendError(res, 400, '画像以外はサムネイルできません');
+      await sendError(req, res, 400, '画像以外はサムネイルできません');
       return;
     }
     const width = Number(url.searchParams.get('w') || 360);
@@ -474,19 +875,19 @@ function createViewerServer(options = {}) {
     const st = await fsp.stat(absPath);
     const key = `${tweetId}_${filename}_${st.mtimeMs}_${w}`.replace(/[^\w.-]/g, '_');
     const cachePath = path.join(cacheDir, `${key}.jpg`);
-    if (!fs.existsSync(cachePath)) {
+    if (!(await fileExists(cachePath))) {
       await thumbs.run(async () => {
-        if (fs.existsSync(cachePath)) return;
+        if (await fileExists(cachePath)) return;
         const tmp = `${cachePath}.${process.pid}.tmp`;
         await sharp(absPath)
           .rotate()
           .resize({ width: w, withoutEnlargement: true })
-          .jpeg({ quality: 72, mozjpeg: true })
+          .jpeg({ quality: 80, mozjpeg: false })
           .toFile(tmp);
         await fsp.rename(tmp, cachePath);
       });
     }
-    await serveMediaFile(res, cachePath, `${path.parse(filename).name}.jpg`);
+    await serveMediaFile(req, res, cachePath, `${path.parse(filename).name}.jpg`);
   }
 
   const server = http.createServer(async (req, res) => {
@@ -501,14 +902,14 @@ function createViewerServer(options = {}) {
         return;
       }
       if (req.method === 'GET') {
-        await serveStatic(res, url.pathname === '/' ? '/' : url.pathname);
+        await serveStatic(req, res, url.pathname === '/' ? '/' : url.pathname);
         return;
       }
-      sendError(res, 405, 'method not allowed');
+      await sendError(req, res, 405, 'method not allowed');
     } catch (err) {
       const message = err && err.message ? err.message : String(err);
       const status = /見つかりません|不正|許可|読み取り専用|空です|長すぎ/.test(message) ? 400 : 500;
-      if (!res.headersSent) sendError(res, status, message);
+      if (!res.headersSent) await sendError(req, res, status, message);
       else res.end();
     }
   });
@@ -582,4 +983,5 @@ module.exports = {
   openReadonlyDb,
   listListenUrls,
   isTailscaleV4,
+  readImageDimensionsFast,
 };

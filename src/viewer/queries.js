@@ -46,6 +46,7 @@ function createViewerQueries(db) {
     : profileImageExpr;
 
   const TWITTER_EPOCH_MS = 1288834974657;
+  const TWITTER_EPOCH_BIG = 1288834974657n;
   const TWEET_MS = `((CAST(lt.tweet_id AS INTEGER) >> 22) + ${TWITTER_EPOCH_MS})`;
   const TWEET_DT = `datetime(${TWEET_MS} / 1000, 'unixepoch', '+9 hours')`;
   const TWEET_DAY = `date(${TWEET_DT})`;
@@ -56,6 +57,132 @@ function createViewerQueries(db) {
     END,
     '+9 hours'
   ))`;
+
+  // --- performance: read-only detection / caching / Snowflake helpers ---
+  let isReadOnly = false;
+  try {
+    isReadOnly = !!db.readonly || db.pragma('query_only', { simple: true }) === 1;
+  } catch {
+    try {
+      isReadOnly = !!db.readonly;
+    } catch {
+      isReadOnly = false;
+    }
+  }
+  let cachedStats = null;
+  let cachedArchiveCounts = null;
+  let cachedArchiveMeta;
+  let hasCachedArchiveMeta = false;
+  let cachedDateBounds = null;
+  let cachedDefaultListTotal = null;
+  const dashboardCache = new Map();
+
+  function castTweetIdToBigInt(value) {
+    if (value == null) return null;
+    if (typeof value === 'bigint') return value;
+    if (typeof value === 'number') return BigInt(Math.trunc(value));
+    const s = String(value);
+    try {
+      return BigInt(s);
+    } catch {
+      const m = s.match(/^\s*[+-]?\d+/);
+      if (!m) return 0n;
+      try {
+        return BigInt(m[0].trim());
+      } catch {
+        return 0n;
+      }
+    }
+  }
+
+  function snowflakeToJstDate(id) {
+    if (id == null) return null;
+    const idBig = castTweetIdToBigInt(id);
+    if (idBig == null) return null;
+    const ms = Number((idBig >> 22n) + TWITTER_EPOCH_BIG);
+    const jst = new Date(ms + 9 * 3600000);
+    if (Number.isNaN(jst.getTime())) return null;
+    return jst.toISOString().slice(0, 10);
+  }
+
+  function snowflakeBoundsForJstDay(day) {
+    const startMs = Date.parse(`${day}T00:00:00+09:00`);
+    if (!Number.isFinite(startMs)) return null;
+    const marginMs = 86400000;
+    const loMs = startMs - marginMs;
+    const hiMs = startMs + 86400000 + marginMs - 1;
+    let lo = BigInt(Math.trunc(loMs - TWITTER_EPOCH_MS)) << 22n;
+    let hi = (BigInt(Math.trunc(hiMs - TWITTER_EPOCH_MS)) << 22n) | ((1n << 22n) - 1n);
+    const SQLITE_MAX_I64 = 9223372036854775807n;
+    if (lo < 0n) lo = 0n;
+    if (lo > SQLITE_MAX_I64) lo = SQLITE_MAX_I64;
+    if (hi < 0n) hi = 0n;
+    if (hi > SQLITE_MAX_I64) hi = SQLITE_MAX_I64;
+    if (hi < lo) hi = lo;
+    return [lo, hi];
+  }
+
+  // civil_from_days (Howard Hinnant): days since 1970-01-01 -> [year, month, day].
+  // Pure arithmetic avoids a Date allocation per row in the dashboard pass.
+  function civilFromDays(dayNumber) {
+    const z = dayNumber + 719468;
+    const era = Math.floor(z / 146097);
+    const doe = z - era * 146097;
+    const yoe = Math.floor(
+      (doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365
+    );
+    let y = yoe + era * 400;
+    const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+    const mp = Math.floor((5 * doy + 2) / 153);
+    const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+    const m = mp < 10 ? mp + 3 : mp - 9;
+    if (m <= 2) y += 1;
+    return [y, m, d];
+  }
+
+  function getDateBounds() {
+    if (isReadOnly && cachedDateBounds) return cachedDateBounds;
+    const row = db
+      .prepare(
+        `SELECT MIN(CAST(tweet_id AS INTEGER)) AS min_id, MAX(CAST(tweet_id AS INTEGER)) AS max_id FROM liked_tweets`
+      )
+      .get();
+    const result = {
+      first_date: snowflakeToJstDate(row?.min_id),
+      last_date: snowflakeToJstDate(row?.max_id),
+    };
+    if (isReadOnly) cachedDateBounds = result;
+    return result;
+  }
+
+  let hasRealSnowflakeIds = false;
+  try {
+    const minRow = db
+      .prepare(`SELECT MIN(CAST(tweet_id AS INTEGER)) AS min_id FROM liked_tweets`)
+      .get();
+    hasRealSnowflakeIds = minRow?.min_id != null && Number(minRow.min_id) >= 1000000000000000;
+    if (!hasRealSnowflakeIds && minRow?.min_id != null) {
+      // The real archive contains a handful of pre-Snowflake IDs (e.g. 2008-2010
+      // sequential ids < 1e15) which would make the MIN check fail for the
+      // whole DB. Their POST_DAY also derives from the epoch fallback, so the
+      // +/-1 day Snowflake range stays a correct superset for them. Treat the
+      // DB as real-Snowflake when such ids are only a tiny minority; synthetic
+      // test DBs (ids like '100') are overwhelmingly below the threshold.
+      const counts = db
+        .prepare(
+          `SELECT COUNT(*) AS total,
+                  SUM(CASE WHEN CAST(tweet_id AS INTEGER) < 1000000000000000 THEN 1 ELSE 0 END) AS below
+           FROM liked_tweets`
+        )
+        .get();
+      const totalIds = Number(counts?.total || 0);
+      const below = Number(counts?.below || 0);
+      hasRealSnowflakeIds =
+        totalIds > 0 && below < totalIds && below <= Math.max(10, Math.floor(totalIds * 0.001));
+    }
+  } catch {
+    hasRealSnowflakeIds = false;
+  }
 
   const authorsCountSql = hasUsers
     ? `(SELECT COUNT(*) FROM users) AS authors`
@@ -134,7 +261,7 @@ function createViewerQueries(db) {
     ORDER BY name
   `);
 
-  function archiveCounts() {
+  function computeArchiveCounts() {
     return {
       following: hasFollowing ? db.prepare('SELECT COUNT(*) AS c FROM archive_following').get().c : 0,
       followers: hasFollowers ? db.prepare('SELECT COUNT(*) AS c FROM archive_followers').get().c : 0,
@@ -149,7 +276,14 @@ function createViewerQueries(db) {
     };
   }
 
-  function getArchiveMeta() {
+  function archiveCounts() {
+    if (isReadOnly && cachedArchiveCounts) return cachedArchiveCounts;
+    const result = computeArchiveCounts();
+    if (isReadOnly) cachedArchiveCounts = result;
+    return result;
+  }
+
+  function computeArchiveMeta() {
     if (!hasArchiveMeta) return null;
     const row = db.prepare(`SELECT value_json FROM archive_meta WHERE key = 'archive'`).get();
     if (!row?.value_json) return null;
@@ -158,6 +292,16 @@ function createViewerQueries(db) {
     } catch {
       return null;
     }
+  }
+
+  function getArchiveMeta() {
+    if (isReadOnly && hasCachedArchiveMeta) return cachedArchiveMeta;
+    const result = computeArchiveMeta();
+    if (isReadOnly) {
+      cachedArchiveMeta = result;
+      hasCachedArchiveMeta = true;
+    }
+    return result;
   }
 
   function relationFlags(authorId) {
@@ -180,7 +324,7 @@ function createViewerQueries(db) {
     };
   }
 
-  function getStats() {
+  function computeStats() {
     const row = stmtStats.get();
     const status = { successful: 0, failed: 0, no_media: 0 };
     for (const r of stmtStatusCounts.all()) {
@@ -199,6 +343,13 @@ function createViewerQueries(db) {
       error_types: stmtErrorTypes.all(),
       archive: archiveCounts(),
     };
+  }
+
+  function getStats() {
+    if (isReadOnly && cachedStats) return cachedStats;
+    const result = computeStats();
+    if (isReadOnly) cachedStats = result;
+    return result;
   }
 
   function listAuthorsFromUsers({ query, lim, off, followFilter }) {
@@ -554,6 +705,13 @@ function createViewerQueries(db) {
 
     const day = normalizeDashboardDate(filters.date);
     if (day) {
+      if (hasRealSnowflakeIds) {
+        const bounds = snowflakeBoundsForJstDay(day);
+        if (bounds) {
+          where.push(`CAST(lt.tweet_id AS INTEGER) BETWEEN ? AND ?`);
+          params.push(bounds[0], bounds[1]);
+        }
+      }
       where.push(`${POST_DAY} = ?`);
       params.push(day);
     }
@@ -576,14 +734,25 @@ function createViewerQueries(db) {
     return { where, params };
   }
 
-  function tweetFromSql(whereSql) {
-    const usersJoin = hasUsers ? 'LEFT JOIN users u ON u.username = t.author_username' : '';
+  function tweetFromSql(
+    whereSql,
+    {
+      includeTweets = true,
+      includeUsers = hasUsers,
+      includeStatus = true,
+      includeErrors = true,
+    } = {}
+  ) {
+    const joins = [];
+    if (includeTweets) joins.push('LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id');
+    if (includeUsers && hasUsers && includeTweets) {
+      joins.push('LEFT JOIN users u ON u.username = t.author_username');
+    }
+    if (includeStatus) joins.push('LEFT JOIN tweet_status ts ON ts.tweet_id = lt.tweet_id');
+    if (includeErrors) joins.push('LEFT JOIN tweet_errors te ON te.tweet_id = lt.tweet_id');
     return `
       FROM liked_tweets lt
-      LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id
-      ${usersJoin}
-      LEFT JOIN tweet_status ts ON ts.tweet_id = lt.tweet_id
-      LEFT JOIN tweet_errors te ON te.tweet_id = lt.tweet_id
+      ${joins.join('\n      ')}
       ${whereSql}
     `;
   }
@@ -619,7 +788,7 @@ function createViewerQueries(db) {
         return byCount('view_count');
       case 'liked':
       default:
-        return `IFNULL(lt.sort_order, 999999999) ASC${extra}`;
+        return `lt.sort_order ASC${extra}`;
     }
   }
 
@@ -629,8 +798,94 @@ function createViewerQueries(db) {
     const { where, params } = buildTweetWhere(filters);
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const order = orderClause(filters.sort);
-    const fromSql = tweetFromSql(whereSql);
+    const status = filters.status || '';
 
+    const needStatus =
+      status === 'pending' ||
+      status === 'successful' ||
+      status === 'failed' ||
+      status === 'no_media';
+    const needErrors = status === 'error';
+
+    const hasMediaFilter =
+      filters.hasMedia === '1' ||
+      filters.hasMedia === 1 ||
+      filters.hasMedia === true ||
+      filters.hasMedia === '0' ||
+      filters.hasMedia === 0;
+    const followVal = String(filters.following || '');
+    const followFilterActive =
+      followReady &&
+      (followVal === '1' ||
+        followVal === 'following' ||
+        followVal === '0' ||
+        followVal === 'not_following' ||
+        followVal === 'unknown');
+    const qActive = !!String(filters.q || '').trim();
+    const dayActive = !!normalizeDashboardDate(filters.date);
+    const implicitHideTweets = !status || status === 'successful' || status === 'no_media';
+    const whereNeedsTweets =
+      !!filters.author || hasMediaFilter || followFilterActive || qActive || dayActive || implicitHideTweets;
+
+    const sortNeedsTweets = [
+      'author',
+      'fetched',
+      'likes',
+      'likes_desc',
+      'favorite_count',
+      'retweets',
+      'retweet_count',
+      'replies',
+      'reply_count',
+      'views',
+      'view_count',
+    ].includes(filters.sort);
+
+    const isDefaultUnfiltered =
+      !status &&
+      !filters.author &&
+      !hasMediaFilter &&
+      !filters.mediaType &&
+      !followVal &&
+      !dayActive &&
+      !qActive;
+
+    let total;
+    if (isReadOnly && isDefaultUnfiltered && cachedDefaultListTotal !== null) {
+      total = cachedDefaultListTotal;
+    } else {
+      const countFromSql = tweetFromSql(whereSql, {
+        includeTweets: whereNeedsTweets,
+        includeUsers: false,
+        includeStatus: needStatus,
+        includeErrors: needErrors,
+      });
+      total = db.prepare(`SELECT COUNT(*) AS c ${countFromSql}`).get(...params).c;
+      if (isReadOnly && isDefaultUnfiltered) cachedDefaultListTotal = total;
+    }
+
+    // Stage 1: page of tweet_ids with minimal joins.
+    const stage1FromSql = tweetFromSql(whereSql, {
+      includeTweets: whereNeedsTweets || sortNeedsTweets,
+      includeUsers: false,
+      includeStatus: needStatus,
+      includeErrors: needErrors,
+    });
+    const stage1Rows = db
+      .prepare(
+        `SELECT lt.tweet_id AS tweet_id ${stage1FromSql}
+         ORDER BY ${order}
+         LIMIT ? OFFSET ?`
+      )
+      .all(...params, limit, offset);
+
+    if (!stage1Rows.length) {
+      return { total, limit, offset, items: [], follow_ready: followReady };
+    }
+
+    // Stage 2: full columns for only the <=100 ids on this page.
+    const ids = stage1Rows.map((r) => r.tweet_id);
+    const placeholders = ids.map(() => '?').join(',');
     const authorIdCol = hasAuthorId ? 't.author_id' : 'NULL AS author_id';
     const followingCol = followReady
       ? `(CASE
@@ -639,8 +894,8 @@ function createViewerQueries(db) {
            ELSE 0
          END) AS is_following`
       : 'NULL AS is_following';
+    const usersJoin = hasUsers ? 'LEFT JOIN users u ON u.username = t.author_username' : '';
 
-    const total = db.prepare(`SELECT COUNT(*) AS c ${fromSql}`).get(...params).c;
     const rows = db
       .prepare(
         `SELECT
@@ -663,13 +918,23 @@ function createViewerQueries(db) {
            te.error_type,
            te.retry_count,
            (SELECT COUNT(*) FROM media_items m WHERE m.tweet_id = lt.tweet_id) AS media_count
-         ${fromSql}
-         ORDER BY ${order}
-         LIMIT ? OFFSET ?`
+         FROM liked_tweets lt
+         LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id
+         ${usersJoin}
+         LEFT JOIN tweet_status ts ON ts.tweet_id = lt.tweet_id
+         LEFT JOIN tweet_errors te ON te.tweet_id = lt.tweet_id
+         WHERE lt.tweet_id IN (${placeholders})`
       )
-      .all(...params, limit, offset);
+      .all(...ids);
 
-    return { total, limit, offset, items: rows, follow_ready: followReady };
+    const byTweetId = new Map(rows.map((r) => [String(r.tweet_id), r]));
+    const items = [];
+    for (const id of ids) {
+      const row = byTweetId.get(String(id));
+      if (row) items.push(row);
+    }
+
+    return { total, limit, offset, items, follow_ready: followReady };
   }
 
   function getTweet(tweetId) {
@@ -1096,13 +1361,135 @@ function createViewerQueries(db) {
     };
   }
 
-  function getDashboard(opts = {}) {
+  function computeDashboard(opts = {}) {
     const dateFilter = buildDashboardDateFilter(opts.from, opts.to);
-    const globalBounds = db
-      .prepare(`SELECT MIN(${LIKE_DAY}) AS first_date, MAX(${LIKE_DAY}) AS last_date FROM liked_tweets lt`)
-      .get();
+    const fromDay = dateFilter.from;
+    const toDay = dateFilter.to;
 
-    const total = db.prepare(`SELECT COUNT(*) AS c FROM liked_tweets lt ${dateFilter.sql}`).get(...dateFilter.params).c;
+    const sqlPrefilterActive = hasRealSnowflakeIds && !!(fromDay || toDay);
+    const prefilterClauses = [];
+    const prefilterParams = [];
+    if (sqlPrefilterActive) {
+      if (fromDay) {
+        const b = snowflakeBoundsForJstDay(fromDay);
+        if (b) {
+          prefilterClauses.push(`CAST(lt.tweet_id AS INTEGER) >= ?`);
+          prefilterParams.push(b[0]);
+        }
+      }
+      if (toDay) {
+        const b = snowflakeBoundsForJstDay(toDay);
+        if (b) {
+          prefilterClauses.push(`CAST(lt.tweet_id AS INTEGER) <= ?`);
+          prefilterParams.push(b[1]);
+        }
+      }
+    }
+    const prefilterSql = prefilterClauses.length ? `WHERE ${prefilterClauses.join(' AND ')}` : '';
+
+    let followingSet = null;
+    if (followReady) {
+      followingSet = new Set();
+      for (const r of db.prepare(`SELECT account_id FROM archive_following`).all()) {
+        if (r.account_id != null) followingSet.add(String(r.account_id));
+      }
+    }
+
+    const authorIdSelect = hasAuthorId ? 't.author_id' : 'NULL AS author_id';
+    const stmt = db.prepare(`
+      SELECT lt.tweet_id AS tweet_id,
+             t.author_username AS author_username,
+             t.author_name AS author_name,
+             ${authorIdSelect},
+             t.has_media AS has_media
+      FROM liked_tweets lt
+      LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id
+      ${prefilterSql}
+    `);
+
+    let total = 0;
+    let globalFirst = null;
+    let globalLast = null;
+    let filteredFirst = null;
+    let filteredLast = null;
+    let withMedia = 0;
+    let followingLikes = followReady ? 0 : null;
+    const monthlyMap = new Map();
+    const weeklyMap = new Map();
+    const yearlyMap = new Map();
+    const dailyMap = new Map();
+    const weekdayCounts = [0, 0, 0, 0, 0, 0, 0];
+    const hourCounts = new Array(24).fill(0);
+    const authorMap = new Map();
+    const yearInfoCache = new Map();
+    const inc = (map, key) => map.set(key, (map.get(key) || 0) + 1);
+
+    const rows = prefilterParams.length ? stmt.all(...prefilterParams) : stmt.all();
+    for (const row of rows) {
+      const idBig = castTweetIdToBigInt(row.tweet_id);
+      if (idBig === null) continue;
+      const ms = Number((idBig >> 22n) + TWITTER_EPOCH_BIG);
+      const jstMs = ms + 32400000;
+      const dayNumber = Math.floor(jstMs / 86400000);
+      const hour = Math.floor((jstMs - dayNumber * 86400000) / 3600000);
+      const dow = (((dayNumber + 4) % 7) + 7) % 7;
+      const [year, monthNum, dayNum] = civilFromDays(dayNumber);
+      const yearStr = String(year).padStart(4, '0');
+      const dateStr = `${yearStr}-${monthNum < 10 ? '0' : ''}${monthNum}-${dayNum < 10 ? '0' : ''}${dayNum}`;
+      if (!sqlPrefilterActive) {
+        if (globalFirst === null || dateStr < globalFirst) globalFirst = dateStr;
+        if (globalLast === null || dateStr > globalLast) globalLast = dateStr;
+      }
+      if (fromDay && dateStr < fromDay) continue;
+      if (toDay && dateStr > toDay) continue;
+
+      total += 1;
+      if (filteredFirst === null || dateStr < filteredFirst) filteredFirst = dateStr;
+      if (filteredLast === null || dateStr > filteredLast) filteredLast = dateStr;
+      inc(monthlyMap, dateStr.slice(0, 7));
+      inc(yearlyMap, yearStr);
+      inc(dailyMap, dateStr);
+
+      let yInfo = yearInfoCache.get(year);
+      if (!yInfo) {
+        const jan1Day = Math.floor(Date.UTC(year, 0, 1) / 86400000);
+        const jan1Dow = (((jan1Day + 4) % 7) + 7) % 7;
+        const jan1Mon = (jan1Dow + 6) % 7;
+        yInfo = { jan1Day, firstMondayDoy: 1 + ((7 - jan1Mon) % 7) };
+        yearInfoCache.set(year, yInfo);
+      }
+      const doy = dayNumber - yInfo.jan1Day + 1;
+      const weekNum = doy < yInfo.firstMondayDoy ? 0 : 1 + Math.floor((doy - yInfo.firstMondayDoy) / 7);
+      inc(weeklyMap, `${yearStr}-W${weekNum < 10 ? '0' : ''}${weekNum}`);
+
+      weekdayCounts[dow] += 1;
+      hourCounts[hour] += 1;
+      if (row.has_media === 1) withMedia += 1;
+
+      const username = row.author_username;
+      if (username != null && String(username).replace(/^ +| +$/g, '') !== '') {
+        let entry = authorMap.get(username);
+        if (!entry) {
+          entry = { username, name: row.author_name != null ? row.author_name : null, c: 0 };
+          authorMap.set(username, entry);
+        }
+        if (
+          row.author_name != null &&
+          (entry.name == null || String(row.author_name) > String(entry.name))
+        ) {
+          entry.name = row.author_name;
+        }
+        entry.c += 1;
+      }
+      if (followingSet && row.author_id != null && followingSet.has(String(row.author_id))) {
+        followingLikes += 1;
+      }
+    }
+
+    const globalBounds = sqlPrefilterActive
+      ? getDateBounds()
+      : { first_date: globalFirst, last_date: globalLast };
+
     if (!total) {
       return {
         total_likes: 0,
@@ -1129,153 +1516,60 @@ function createViewerQueries(db) {
       };
     }
 
-    const bounds = db
-      .prepare(
-        `SELECT MIN(${LIKE_DAY}) AS first_date, MAX(${LIKE_DAY}) AS last_date FROM liked_tweets lt ${dateFilter.sql}`
-      )
-      .get(...dateFilter.params);
+    const bounds = { first_date: filteredFirst, last_date: filteredLast };
     const firstMs = Date.parse(`${bounds.first_date}T00:00:00+09:00`);
     const lastMs = Date.parse(`${bounds.last_date}T00:00:00+09:00`);
     const daysSpan = Math.max(1, Math.round((lastMs - firstMs) / 86_400_000) + 1);
     const dailyAverage = Math.round((total / daysSpan) * 10) / 10;
-
-    const authorWhere = dashboardWhere(dateFilter, [
-      `t.author_username IS NOT NULL`,
-      `trim(t.author_username) != ''`,
-    ]);
-    const uniqueAuthors = db
-      .prepare(
-        `SELECT COUNT(DISTINCT t.author_username) AS c
-         FROM liked_tweets lt
-         LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id
-         ${authorWhere.sql}`
-      )
-      .get(...authorWhere.params).c;
-
-    const mediaWhere = dashboardWhere(dateFilter);
-    const mediaRow = db
-      .prepare(
-        `SELECT SUM(CASE WHEN t.has_media = 1 THEN 1 ELSE 0 END) AS with_media
-         FROM liked_tweets lt
-         LEFT JOIN tweets t ON t.tweet_id = lt.tweet_id
-         ${mediaWhere.sql}`
-      )
-      .get(...mediaWhere.params);
-    const withMedia = mediaRow.with_media || 0;
+    const uniqueAuthors = authorMap.size;
     const withMediaPct = Math.round((withMedia / total) * 1000) / 10;
+    const byKeyAsc = (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+    const monthly = [...monthlyMap.entries()].sort(byKeyAsc).map(([month, c]) => ({ month, c }));
+    const weekly = [...weeklyMap.entries()].sort(byKeyAsc).map(([week, c]) => ({ week, c }));
+    const yearly = [...yearlyMap.entries()].sort(byKeyAsc).map(([year, c]) => ({ year, c }));
+    const daily = [...dailyMap.entries()].sort(byKeyAsc).map(([d, c]) => ({ d, c }));
+    const byWeekday = weekdayCounts.map((c, dow) => ({ dow, c }));
+    const byHour = hourCounts.map((c, hour) => ({ hour, c }));
+    const topAuthors = [...authorMap.values()]
+      .sort((a, b) => b.c - a.c || (a.username < b.username ? -1 : a.username > b.username ? 1 : 0))
+      .slice(0, 12)
+      .map((e) => ({ username: e.username, name: e.name, c: e.c }));
 
-    const monthly = db
-      .prepare(
-        `SELECT ${LIKE_MONTH} AS month, COUNT(*) AS c
-         FROM liked_tweets lt
-         ${dateFilter.sql}
-         GROUP BY month
-         ORDER BY month ASC`
-      )
-      .all(...dateFilter.params);
-
-    const weekly = db
-      .prepare(
-        `SELECT ${LIKE_WEEK} AS week, COUNT(*) AS c
-         FROM liked_tweets lt
-         ${dateFilter.sql}
-         GROUP BY week
-         ORDER BY week ASC`
-      )
-      .all(...dateFilter.params);
-
-    const yearly = db
-      .prepare(
-        `SELECT ${LIKE_YEAR} AS year, COUNT(*) AS c
-         FROM liked_tweets lt
-         ${dateFilter.sql}
-         GROUP BY year
-         ORDER BY year ASC`
-      )
-      .all(...dateFilter.params);
-
-    const daily = db
-      .prepare(
-        `SELECT ${LIKE_DAY} AS d, COUNT(*) AS c
-         FROM liked_tweets lt
-         ${dateFilter.sql}
-         GROUP BY d
-         ORDER BY d ASC`
-      )
-      .all(...dateFilter.params);
-
-    const byWeekdayRaw = db
-      .prepare(
-        `SELECT ${LIKE_DOW} AS dow, COUNT(*) AS c
-         FROM liked_tweets lt
-         ${dateFilter.sql}
-         GROUP BY dow
-         ORDER BY dow ASC`
-      )
-      .all(...dateFilter.params);
-    const weekdayMap = new Map(byWeekdayRaw.map((r) => [r.dow, r.c]));
-    const byWeekday = Array.from({ length: 7 }, (_, dow) => ({
-      dow,
-      c: weekdayMap.get(dow) || 0,
-    }));
-
-    const byHourRaw = db
-      .prepare(
-        `SELECT ${LIKE_HOUR} AS hour, COUNT(*) AS c
-         FROM liked_tweets lt
-         ${dateFilter.sql}
-         GROUP BY hour
-         ORDER BY hour ASC`
-      )
-      .all(...dateFilter.params);
-    const hourMap = new Map(byHourRaw.map((r) => [r.hour, r.c]));
-    const byHour = Array.from({ length: 24 }, (_, hour) => ({
-      hour,
-      c: hourMap.get(hour) || 0,
-    }));
-
-    const topAuthorWhere = dashboardWhere(dateFilter, [
-      `t.author_username IS NOT NULL`,
-      `trim(t.author_username) != ''`,
-    ]);
-    const topAuthors = db
-      .prepare(
-        `SELECT t.author_username AS username, MAX(t.author_name) AS name, COUNT(*) AS c
-         FROM liked_tweets lt
-         INNER JOIN tweets t ON t.tweet_id = lt.tweet_id
-         ${topAuthorWhere.sql}
-         GROUP BY t.author_username
-         ORDER BY c DESC, username ASC
-         LIMIT 12`
-      )
-      .all(...topAuthorWhere.params);
-
-    let followingLikes = null;
-    if (followReady) {
-      const followWhere = dashboardWhere(dateFilter, [`t.author_id IS NOT NULL`]);
-      followingLikes = db
+    let mediaTypes;
+    if (dateFilter.sql) {
+      const mediaClauses = [];
+      const mediaParams = [];
+      if (hasRealSnowflakeIds) {
+        if (fromDay) {
+          const b = snowflakeBoundsForJstDay(fromDay);
+          if (b) {
+            mediaClauses.push(`CAST(lt.tweet_id AS INTEGER) >= ?`);
+            mediaParams.push(b[0]);
+          }
+        }
+        if (toDay) {
+          const b = snowflakeBoundsForJstDay(toDay);
+          if (b) {
+            mediaClauses.push(`CAST(lt.tweet_id AS INTEGER) <= ?`);
+            mediaParams.push(b[1]);
+          }
+        }
+      }
+      mediaClauses.push(...dateFilter.clauses);
+      mediaParams.push(...dateFilter.params);
+      mediaTypes = db
         .prepare(
-          `SELECT COUNT(*) AS c
-           FROM liked_tweets lt
-           INNER JOIN tweets t ON t.tweet_id = lt.tweet_id
-           INNER JOIN archive_following af ON af.account_id = t.author_id
-           ${followWhere.sql}`
+          `SELECT COALESCE(mi.media_type, 'unknown') AS media_type, COUNT(*) AS c
+           FROM media_items mi
+           INNER JOIN liked_tweets lt ON lt.tweet_id = mi.tweet_id
+           WHERE ${mediaClauses.join(' AND ')}
+           GROUP BY media_type
+           ORDER BY c DESC`
         )
-        .get(...followWhere.params).c;
+        .all(...mediaParams);
+    } else {
+      mediaTypes = stmtMediaTypes.all();
     }
-
-    const mediaTypes = dateFilter.sql
-      ? db
-          .prepare(
-            `SELECT COALESCE(mi.media_type, 'unknown') AS media_type, COUNT(*) AS c
-             FROM media_items mi
-             INNER JOIN liked_tweets lt ON lt.tweet_id = mi.tweet_id
-             ${dateFilter.sql}
-             GROUP BY media_type
-             ORDER BY c DESC`
-          )
-          .all(...dateFilter.params)
-      : stmtMediaTypes.all();
 
     const busiest = daily.reduce((best, row) => (row.c > (best?.c || 0) ? row : best), null);
     const weekdayLabels = ['日', '月', '火', '水', '木', '金', '土'];
@@ -1342,6 +1636,34 @@ function createViewerQueries(db) {
     };
   }
 
+  function getDashboard(opts = {}) {
+    let start = normalizeDashboardDate(opts?.from);
+    let end = normalizeDashboardDate(opts?.to);
+    if (start && end && start > end) {
+      const tmp = start;
+      start = end;
+      end = tmp;
+    }
+    const key = `${start || ''}|${end || ''}`;
+    if (isReadOnly) {
+      const hit = dashboardCache.get(key);
+      if (hit !== undefined) {
+        dashboardCache.delete(key);
+        dashboardCache.set(key, hit);
+        return hit;
+      }
+    }
+    const result = computeDashboard(opts || {});
+    if (isReadOnly) {
+      dashboardCache.set(key, result);
+      while (dashboardCache.size > 20) {
+        const oldest = dashboardCache.keys().next().value;
+        dashboardCache.delete(oldest);
+      }
+    }
+    return result;
+  }
+
   function getFollowGraphNetwork(opts = {}) {
     if (!tableExists(db, 'follow_graph_targets') || !tableExists(db, 'follow_graph_known_followers')) {
       return {
@@ -1372,13 +1694,39 @@ function createViewerQueries(db) {
     if (!day) return null;
     const direction = dir === 'next' || dir === 'newer' ? 'next' : 'prev';
     const { where, params } = buildTweetWhere({ ...filters, date: undefined });
-    const clauses = [...where, `${POST_DAY} ${direction === 'next' ? '>' : '<'} ?`];
+    const clauses = [...where];
+    const adjacentParams = [...params];
+    if (hasRealSnowflakeIds) {
+      const bounds = snowflakeBoundsForJstDay(day);
+      if (bounds) {
+        if (direction === 'next') {
+          clauses.push(`CAST(lt.tweet_id AS INTEGER) >= ?`);
+          adjacentParams.push(bounds[0]);
+        } else {
+          clauses.push(`CAST(lt.tweet_id AS INTEGER) <= ?`);
+          adjacentParams.push(bounds[1]);
+        }
+      }
+    }
+    clauses.push(`${POST_DAY} ${direction === 'next' ? '>' : '<'} ?`);
+    adjacentParams.push(day);
     const whereSql = `WHERE ${clauses.join(' AND ')}`;
-    const fromSql = tweetFromSql(whereSql);
+    const status = filters.status || '';
+    const needStatus =
+      status === 'pending' ||
+      status === 'successful' ||
+      status === 'failed' ||
+      status === 'no_media';
+    const needErrors = status === 'error';
+    const fromSql = tweetFromSql(whereSql, {
+      includeTweets: true,
+      includeUsers: false,
+      includeStatus: needStatus,
+      includeErrors: needErrors,
+    });
     const order = direction === 'next' ? 'ASC' : 'DESC';
     const row = db.prepare(`SELECT ${POST_DAY} AS d ${fromSql} ORDER BY d ${order} LIMIT 1`).get(
-      ...params,
-      day
+      ...adjacentParams
     );
     return row?.d || null;
   }
@@ -1386,6 +1734,8 @@ function createViewerQueries(db) {
   return {
     getStats,
     getDashboard,
+    archiveCounts,
+    getDateBounds,
     getArchiveMeta,
     listAuthors,
     getAuthor,

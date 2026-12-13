@@ -96,7 +96,7 @@ function listTweetFiles(downloadsDir, tweetId) {
       mtime: st.mtime.toISOString(),
     });
   }
-  files.sort((a, b) => a.name.localeCompare(b.name));
+  files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
   return files;
 }
 

@@ -440,4 +440,23 @@ describe('viewer files', () => {
       await fs.remove(dir).catch(() => {});
     }
   });
+
+  it('sorts up to 20 numbered media files in natural numeric order', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tld-files-20-'));
+    try {
+      const tweetDir = path.join(dir, '456');
+      await fs.ensureDir(tweetDir);
+      for (let i = 1; i <= 20; i++) {
+        await fs.writeFile(path.join(tweetDir, `photo-${i}.jpg`), 'x');
+      }
+      const files = listTweetFiles(dir, '456');
+      assert.equal(files.length, 20);
+      assert.deepEqual(
+        files.map((f) => f.name),
+        Array.from({ length: 20 }, (_, i) => `photo-${i + 1}.jpg`)
+      );
+    } finally {
+      await fs.remove(dir).catch(() => {});
+    }
+  });
 });

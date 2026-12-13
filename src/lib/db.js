@@ -28,6 +28,9 @@ function openDatabase(dbPath) {
   const db = new Database(resolved);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
+  db.pragma('synchronous = NORMAL');
+  db.pragma('cache_size = -32768');
+  db.pragma('temp_store = MEMORY');
   runMigrations(db);
   return db;
 }

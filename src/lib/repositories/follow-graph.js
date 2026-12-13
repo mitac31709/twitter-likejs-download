@@ -7,15 +7,49 @@ function createFollowGraphRepo(dbFactory = getDb) {
     return typeof dbFactory === 'function' ? dbFactory() : dbFactory;
   }
 
+  // Cache PRAGMA table_info / sqlite_master lookups per db instance so they
+  // are not re-queried on every call (schema does not change during a run).
+  const schemaCache = new WeakMap();
+
+  function schemaCacheFor(conn) {
+    let cache = schemaCache.get(conn);
+    if (!cache) {
+      cache = new Map();
+      schemaCache.set(conn, cache);
+    }
+    return cache;
+  }
+
   function hasColumn(table, column) {
-    return db()
+    const conn = db();
+    if (!conn || typeof conn !== 'object') {
+      return conn
+        .prepare(`PRAGMA table_info(${table})`)
+        .all()
+        .some((c) => c.name === column);
+    }
+    const cache = schemaCacheFor(conn);
+    const key = `column:${table}.${column}`;
+    if (cache.has(key)) return cache.get(key);
+    const result = conn
       .prepare(`PRAGMA table_info(${table})`)
       .all()
       .some((c) => c.name === column);
+    cache.set(key, result);
+    return result;
   }
 
   function hasTable(name) {
-    return !!db().prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?`).get(name);
+    const conn = db();
+    if (!conn || typeof conn !== 'object') {
+      return !!conn.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?`).get(name);
+    }
+    const cache = schemaCacheFor(conn);
+    const key = `table:${name}`;
+    if (cache.has(key)) return cache.get(key);
+    const result = !!conn.prepare(`SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?`).get(name);
+    cache.set(key, result);
+    return result;
   }
 
   function applyUserFields(cur, row) {
@@ -44,6 +78,144 @@ function createFollowGraphRepo(dbFactory = getDb) {
       applyUserFields(cur, byId.get(id));
       if (cur.username) applyUserFields(cur, byUsername.get(String(cur.username).toLowerCase()));
     }
+  }
+
+  function chunkIds(ids, size = 500) {
+    const arr = [...ids];
+    const chunks = [];
+    for (let i = 0; i < arr.length; i += size) {
+      chunks.push(arr.slice(i, i + size));
+    }
+    return chunks;
+  }
+
+  function placeholders(ids) {
+    return ids.map(() => '?').join(',');
+  }
+
+  function labelFor(labels, id) {
+    let cur = labels.get(id);
+    if (!cur) {
+      cur = { username: null, name: null, known_count: 0, status: null, profile_image_url: null };
+      labels.set(id, cur);
+    }
+    return cur;
+  }
+
+  function fillLabelsFromTargets(labels, ids) {
+    if (!ids.length) return;
+    const targetImageCol = hasColumn('follow_graph_targets', 'profile_image_url');
+    const sql = targetImageCol
+      ? `SELECT account_id, username, name, known_count, status, profile_image_url
+         FROM follow_graph_targets WHERE account_id IN (%PLACEHOLDERS%)`
+      : `SELECT account_id, username, name, known_count, status
+         FROM follow_graph_targets WHERE account_id IN (%PLACEHOLDERS%)`;
+    for (const chunk of chunkIds(ids)) {
+      const rows = db()
+        .prepare(sql.replace('%PLACEHOLDERS%', placeholders(chunk)))
+        .all(...chunk);
+      for (const row of rows) {
+        labels.set(String(row.account_id), {
+          username: row.username || null,
+          name: row.name || null,
+          known_count: row.known_count || 0,
+          status: row.status,
+          profile_image_url: row.profile_image_url || null,
+        });
+      }
+    }
+  }
+
+  function fillLabelsFromKnownFollowers(labels, ids) {
+    if (!ids.length) return;
+    const followerImageCol = hasColumn('follow_graph_known_followers', 'follower_profile_image_url');
+    const sql = followerImageCol
+      ? `SELECT follower_id, follower_username, follower_name, follower_profile_image_url
+         FROM follow_graph_known_followers WHERE follower_id IN (%PLACEHOLDERS%)`
+      : `SELECT follower_id, follower_username, follower_name
+         FROM follow_graph_known_followers WHERE follower_id IN (%PLACEHOLDERS%)`;
+    for (const chunk of chunkIds(ids)) {
+      const rows = db()
+        .prepare(sql.replace('%PLACEHOLDERS%', placeholders(chunk)))
+        .all(...chunk);
+      for (const row of rows) {
+        const id = String(row.follower_id);
+        const cur = labelFor(labels, id);
+        if (!cur.username && row.follower_username) cur.username = row.follower_username;
+        if (!cur.name && row.follower_name) cur.name = row.follower_name;
+        if (!cur.profile_image_url && row.follower_profile_image_url) {
+          cur.profile_image_url = row.follower_profile_image_url;
+        }
+      }
+    }
+  }
+
+  function fillLabelsFromTweets(labels, ids, { withProfileImage = false } = {}) {
+    if (!ids.length || !hasColumn('tweets', 'author_id')) return;
+    const sql = withProfileImage
+      ? `SELECT t.author_id AS id,
+                MAX(t.author_username) AS username,
+                MAX(t.author_name) AS name,
+                MAX(COALESCE(
+                  json_extract(t.details_json, '$.author.profileImageUrl'),
+                  json_extract(t.details_json, '$.author.profile_image_url'),
+                  json_extract(t.details_json, '$.author.profileImageURL')
+                )) AS profile_image_url
+         FROM tweets t
+         WHERE t.author_id IN (%PLACEHOLDERS%)
+         GROUP BY t.author_id`
+      : `SELECT t.author_id AS id,
+                MAX(t.author_username) AS username,
+                MAX(t.author_name) AS name
+         FROM tweets t
+         WHERE t.author_id IN (%PLACEHOLDERS%)
+         GROUP BY t.author_id`;
+    for (const chunk of chunkIds(ids)) {
+      const rows = db()
+        .prepare(sql.replace('%PLACEHOLDERS%', placeholders(chunk)))
+        .all(...chunk);
+      for (const row of rows) {
+        const id = String(row.id);
+        const cur = labelFor(labels, id);
+        if (!cur.username && row.username) cur.username = row.username;
+        if (!cur.name && row.name) cur.name = row.name;
+        if (!cur.profile_image_url && row.profile_image_url) cur.profile_image_url = row.profile_image_url;
+      }
+    }
+  }
+
+  // Targeted label lookup for an explicit id list only (chunked IN clauses),
+  // preserving the original precedence: targets > known followers > tweets > users.
+  function buildLabelsForIds(ids, { withTweetProfileImage = false } = {}) {
+    const idList = [...new Set([...ids].map((id) => String(id)))];
+    const labels = new Map();
+    fillLabelsFromTargets(labels, idList);
+    fillLabelsFromKnownFollowers(labels, idList);
+    fillLabelsFromTweets(labels, idList, { withProfileImage: withTweetProfileImage });
+    fillLabelsFromUsers(labels);
+    return labels;
+  }
+
+  // Directed edges with BOTH endpoints in `ids`, via chunked IN clauses.
+  // Chunk both sides at 250 so a query stays well under SQLite variable limits.
+  function directedEdgesWithin(ids) {
+    const idList = [...new Set([...ids].map((id) => String(id)))];
+    if (!idList.length) return [];
+    const rows = [];
+    for (const a of chunkIds(idList, 250)) {
+      for (const b of chunkIds(idList, 250)) {
+        rows.push(
+          ...db()
+            .prepare(
+              `SELECT follower_id AS source, target_id AS target
+               FROM follow_graph_known_followers
+               WHERE follower_id IN (${placeholders(a)}) AND target_id IN (${placeholders(b)})`
+            )
+            .all(...a, ...b)
+        );
+      }
+    }
+    return rows;
   }
 
   function seedFromIds(ids) {
@@ -393,34 +565,42 @@ function createFollowGraphRepo(dbFactory = getDb) {
     const query = String(q || '').trim().toLowerCase();
     const stats = counts();
     const directedCount = db().prepare('SELECT COUNT(*) AS c FROM follow_graph_known_followers').get().c;
-    const mutualCount = db()
-      .prepare(
-        `SELECT COUNT(*) AS c
-         FROM follow_graph_known_followers a
-         JOIN follow_graph_known_followers b
-           ON b.follower_id = a.target_id AND b.target_id = a.follower_id
-         WHERE a.follower_id < a.target_id`
-      )
-      .get().c;
 
     const wantMutual = mutual !== false && mutual !== '0' && mutual !== 'directed';
     let usedMutual = wantMutual;
-    let raw = wantMutual
-      ? db()
-          .prepare(
-            `SELECT a.follower_id AS source, a.target_id AS target
-             FROM follow_graph_known_followers a
-             JOIN follow_graph_known_followers b
-               ON b.follower_id = a.target_id AND b.target_id = a.follower_id
+    // Run the expensive mutual self-join ONCE: when wantMutual, mutualCount is
+    // raw.length (no separate COUNT(*) self-join). Only in directed mode is a
+    // separate mutual count needed.
+    let mutualCount;
+    let raw;
+    if (wantMutual) {
+      raw = db()
+        .prepare(
+          `SELECT a.follower_id AS source, a.target_id AS target
+           FROM follow_graph_known_followers a
+           JOIN follow_graph_known_followers b
+             ON b.follower_id = a.target_id AND b.target_id = a.follower_id
+           WHERE a.follower_id < a.target_id`
+        )
+        .all();
+      mutualCount = raw.length;
+    } else {
+      mutualCount = db()
+        .prepare(
+          `SELECT COUNT(*) AS c
+           FROM follow_graph_known_followers a
+           JOIN follow_graph_known_followers b
+             ON b.follower_id = a.target_id AND b.target_id = a.follower_id
              WHERE a.follower_id < a.target_id`
-          )
-          .all()
-      : db()
-          .prepare(
-            `SELECT follower_id AS source, target_id AS target
-             FROM follow_graph_known_followers`
-          )
-          .all();
+        )
+        .get().c;
+      raw = db()
+        .prepare(
+          `SELECT follower_id AS source, target_id AS target
+           FROM follow_graph_known_followers`
+        )
+        .all();
+    }
 
     let fallback = false;
     if (wantMutual && raw.length === 0 && directedCount > 0) {
@@ -434,84 +614,28 @@ function createFollowGraphRepo(dbFactory = getDb) {
         .all();
     }
 
-    const labels = new Map();
-    const targetImageCol = hasColumn('follow_graph_targets', 'profile_image_url');
-    const followerImageCol = hasColumn('follow_graph_known_followers', 'follower_profile_image_url');
-    for (const row of db()
-      .prepare(
-        targetImageCol
-          ? `SELECT account_id, username, name, known_count, status, profile_image_url FROM follow_graph_targets`
-          : `SELECT account_id, username, name, known_count, status FROM follow_graph_targets`
-      )
-      .all()) {
-      labels.set(String(row.account_id), {
-        username: row.username || null,
-        name: row.name || null,
-        known_count: row.known_count || 0,
-        status: row.status,
-        profile_image_url: row.profile_image_url || null,
-      });
-    }
-    for (const row of db()
-      .prepare(
-        followerImageCol
-          ? `SELECT follower_id, follower_username, follower_name, follower_profile_image_url
-             FROM follow_graph_known_followers`
-          : `SELECT follower_id, follower_username, follower_name FROM follow_graph_known_followers`
-      )
-      .all()) {
-      const id = String(row.follower_id);
-      const cur = labels.get(id) || {
-        username: null,
-        name: null,
-        known_count: 0,
-        status: null,
-        profile_image_url: null,
-      };
-      if (!cur.username && row.follower_username) cur.username = row.follower_username;
-      if (!cur.name && row.follower_name) cur.name = row.follower_name;
-      if (!cur.profile_image_url && row.follower_profile_image_url) {
-        cur.profile_image_url = row.follower_profile_image_url;
-      }
-      labels.set(id, cur);
-    }
-    if (hasColumn('tweets', 'author_id')) {
-      for (const row of db()
-        .prepare(
-          `SELECT t.author_id AS id,
-                  MAX(t.author_username) AS username,
-                  MAX(t.author_name) AS name,
-                  MAX(COALESCE(
-                    json_extract(t.details_json, '$.author.profileImageUrl'),
-                    json_extract(t.details_json, '$.author.profile_image_url'),
-                    json_extract(t.details_json, '$.author.profileImageURL')
-                  )) AS profile_image_url
-           FROM tweets t
-           WHERE t.author_id IS NOT NULL AND t.author_id != ''
-           GROUP BY t.author_id`
-        )
-        .all()) {
-        const id = String(row.id);
-        const cur = labels.get(id) || {
-          username: null,
-          name: null,
-          known_count: 0,
-          status: null,
-          profile_image_url: null,
-        };
-        if (!cur.username && row.username) cur.username = row.username;
-        if (!cur.name && row.name) cur.name = row.name;
-        if (!cur.profile_image_url && row.profile_image_url) cur.profile_image_url = row.profile_image_url;
-        labels.set(id, cur);
-      }
-    }
-    fillLabelsFromUsers(labels);
+    // Labels are built lazily (below): for query candidates only when `q` is
+    // set (so follower usernames/names from known_followers, targets, tweets
+    // and users still match accurately), otherwise only for the selected keep
+    // nodes (<= lim). This avoids loading every follow_graph_known_followers
+    // row into JS and scanning every tweet with json_extract on each call.
+    let labels = new Map();
+    let hit = null;
 
     const degree = new Map();
     const bump = (id) => degree.set(id, (degree.get(id) || 0) + 1);
     for (const e of raw) {
       bump(String(e.source));
       bump(String(e.target));
+    }
+
+    let nodeIds = [...degree.keys()].filter((id) => (degree.get(id) || 0) >= minDeg);
+
+    if (query) {
+      // Only in this branch are labels needed before truncation: build them
+      // for the candidate nodeIds (chunked IN, not full-table loads) so that
+      // `q` still matches follower usernames/names accurately.
+      labels = buildLabelsForIds(nodeIds, { withTweetProfileImage: false });
     }
 
     const matchesQuery = (id) => {
@@ -524,22 +648,21 @@ function createFollowGraphRepo(dbFactory = getDb) {
       );
     };
 
-    let nodeIds = [...degree.keys()].filter((id) => (degree.get(id) || 0) >= minDeg);
     if (query) {
-      const hit = new Set(nodeIds.filter(matchesQuery));
-      const keep = new Set(hit);
+      hit = new Set(nodeIds.filter(matchesQuery));
+      const queryKeep = new Set(hit);
       for (const e of raw) {
         const s = String(e.source);
         const t = String(e.target);
-        if (hit.has(s)) keep.add(t);
-        if (hit.has(t)) keep.add(s);
+        if (hit.has(s)) queryKeep.add(t);
+        if (hit.has(t)) queryKeep.add(s);
       }
-      nodeIds = nodeIds.filter((id) => keep.has(id));
+      nodeIds = nodeIds.filter((id) => queryKeep.has(id));
     }
     nodeIds.sort((a, b) => {
-      if (query) {
-        const hb = matchesQuery(b) ? 1 : 0;
-        const ha = matchesQuery(a) ? 1 : 0;
+      if (hit) {
+        const hb = hit.has(b) ? 1 : 0;
+        const ha = hit.has(a) ? 1 : 0;
         if (hb !== ha) return hb - ha;
       }
       return (degree.get(b) || 0) - (degree.get(a) || 0) || a.localeCompare(b);
@@ -552,12 +675,8 @@ function createFollowGraphRepo(dbFactory = getDb) {
     const keep = new Set(nodeIds);
     let edges;
     if (wantOverlay) {
-      const directedRaw = db()
-        .prepare(
-          `SELECT follower_id AS source, target_id AS target
-           FROM follow_graph_known_followers`
-        )
-        .all();
+      // Only edges with BOTH endpoints in keep (<= lim nodes), not a full scan.
+      const directedRaw = directedEdgesWithin(keep);
       const pair = new Set();
       for (const e of directedRaw) pair.add(`${e.source}\t${e.target}`);
       const mutualSeen = new Set();
@@ -586,13 +705,22 @@ function createFollowGraphRepo(dbFactory = getDb) {
           mutual: usedMutual || false,
         }));
       if (!usedMutual) {
+        // Pair set from the filtered keep-to-keep edges only (a reverse edge
+        // between two keep nodes is itself in `edges`), not all raw rows.
         const pair = new Set();
-        for (const e of raw) pair.add(`${e.source}\t${e.target}`);
+        for (const e of edges) pair.add(`${e.source}\t${e.target}`);
         for (const e of edges) {
           e.mutual = pair.has(`${e.target}\t${e.source}`);
         }
       }
     }
+
+    // Build labels for the selected keep nodes only (<= lim): targeted chunked
+    // lookups in targets / known followers / tweets / users instead of
+    // scanning all tweets and followers into JS. In query mode this replaces
+    // the candidate labels (used only for matching) so the original source
+    // precedence (tweets profile images before users, etc.) is preserved.
+    labels = buildLabelsForIds(nodeIds, { withTweetProfileImage: true });
 
     const nodes = nodeIds.map((id) => {
       const meta = labels.get(id) || {};

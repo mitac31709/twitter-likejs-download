@@ -8,6 +8,22 @@ const GALLERY_SIZES = [
   { tile: 336, thumb: 720, label: 'XL' },
 ];
 
+const FMT_DATE = new Intl.DateTimeFormat('ja-JP', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+const FMT_TWEET_DATE_KEY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' });
+const FMT_SHORT_DATE = new Intl.DateTimeFormat('ja-JP', {
+  timeZone: 'Asia/Tokyo',
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+});
+const FMT_JST_YMD = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' });
+
 const NETWORK_LAYOUT_DEFAULTS = {
   limit: 180,
   minDegree: 1,
@@ -228,6 +244,10 @@ const state = {
   authors: [],
   networkStop: null,
   networkWake: null,
+  listAbort: null,
+  tweetAbort: null,
+  authorAbort: null,
+  dashboardAbort: null,
   loadMoreObserver: null,
   lightbox: { items: [], index: 0 },
   dateFocus: null,
@@ -266,8 +286,42 @@ function debounce(fn, ms) {
   };
 }
 
-async function api(path, options) {
-  const res = await fetch(path, options);
+let dateWheelAttached = false;
+
+function isAbortError(err) {
+  return !!err && (err.name === 'AbortError' || err.code === 20 || /aborted/i.test(String(err.message || '')));
+}
+
+function beginAbort(previous) {
+  if (previous) {
+    try {
+      previous.abort();
+    } catch {
+      /* ignore */
+    }
+  }
+  return typeof AbortController !== 'undefined' ? new AbortController() : null;
+}
+
+function signalOf(controller) {
+  return controller ? controller.signal : undefined;
+}
+
+function syncDateWheelListener() {
+  const shouldAttach = !!state.dateFocus;
+  if (shouldAttach && !dateWheelAttached) {
+    canvas.addEventListener('wheel', onDateBrowseWheel, { passive: false });
+    dateWheelAttached = true;
+  } else if (!shouldAttach && dateWheelAttached) {
+    canvas.removeEventListener('wheel', onDateBrowseWheel, { passive: false });
+    dateWheelAttached = false;
+  }
+}
+
+async function api(path, opts = {}) {
+  const { signal, ...rest } = opts || {};
+  const fetchOpts = signal ? { ...rest, signal } : rest;
+  const res = await fetch(path, fetchOpts);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
@@ -285,20 +339,14 @@ function fmtDate(s) {
   if (!s) return '';
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return String(s);
-  return new Intl.DateTimeFormat('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(d);
+  return FMT_DATE.format(d);
 }
 
 function tweetDateKey(createdAt) {
   if (!createdAt) return '';
   const d = new Date(createdAt);
   if (Number.isNaN(d.getTime())) return '';
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(d);
+  return FMT_TWEET_DATE_KEY.format(d);
 }
 
 function resetDateBrowseSession() {
@@ -317,6 +365,7 @@ function clearDateBrowse() {
   state.dateNewest = null;
   state.dateOldest = null;
   state.dateEdgeDone = { newer: false, older: false };
+  syncDateWheelListener();
   hideDateLoadPending();
   syncDateFilterInput();
 }
@@ -482,13 +531,20 @@ function stopLoadMoreObserver() {
   }
 }
 
+function requestLoadMore() {
+  // Single funnel for IntersectionObserver, canvas scroll and prefetch:
+  // concurrent triggers collapse onto loadMore's in-flight guard.
+  if (state.loading || state.done || state.dateFocus) return;
+  loadMore();
+}
+
 function bindLoadMoreObserver() {
   stopLoadMoreObserver();
   const sentinel = canvas.querySelector('#load-more');
   if (!sentinel || typeof IntersectionObserver !== 'function') return;
   state.loadMoreObserver = new IntersectionObserver(
     (entries) => {
-      if (entries.some((e) => e.isIntersecting)) loadMore();
+      if (entries.some((e) => e.isIntersecting)) requestLoadMore();
     },
     { root: canvas, rootMargin: '160px 0px', threshold: 0 }
   );
@@ -499,10 +555,18 @@ function maybePrefetchMore() {
   if (state.loading || state.done) return;
   if (state.view === 'db' || state.view === 'network' || state.view === 'dashboard') return;
   if (!canvas.querySelector('#load-more')) return;
-  if (canvas.scrollHeight <= canvas.clientHeight + 96) loadMore();
+  if (canvas.scrollHeight <= canvas.clientHeight + 96) requestLoadMore();
 }
 
 function resetList({ keepProfile = false } = {}) {
+  if (state.listAbort) {
+    try {
+      state.listAbort.abort();
+    } catch {
+      /* ignore */
+    }
+    state.listAbort = null;
+  }
   stopNetworkSim();
   stopLoadMoreObserver();
   canvas.classList.remove('is-network');
@@ -525,14 +589,14 @@ function resetList({ keepProfile = false } = {}) {
 }
 
 async function loadMeta() {
-  const [meta, stats, authors, dashboard] = await Promise.all([
+  const [meta, stats, authors] = await Promise.all([
     api('/api/meta'),
     api('/api/stats'),
     api(`/api/authors?${queryString({ limit: 80, offset: 0 })}`),
-    api('/api/dashboard').catch(() => null),
   ]);
   state.stats = stats;
-  if (dashboard?.bounds) applyDateBounds(dashboard.bounds);
+  const metaBounds = meta && (meta.date_bounds || meta.bounds);
+  if (metaBounds) applyDateBounds(metaBounds);
   state.authors = authors.items || [];
   $('brand-handle').textContent = meta.handle ? `@${meta.handle}` : 'ローカル閲覧';
   const mobileHandle = $('mobile-brand-handle');
@@ -597,6 +661,8 @@ async function loadMore() {
   if (state.dateFocus) return;
   if (state.view === 'db' || state.view === 'network' || state.view === 'dashboard') return;
   const token = state.loadToken;
+  const controller = beginAbort(state.listAbort);
+  state.listAbort = controller;
   state.loading = true;
   const isFirstPage = state.offset === 0;
   if (isFirstPage) {
@@ -618,12 +684,13 @@ async function loadMore() {
     const limit = state.view === 'gallery' || (state.view === 'author' && state.authorTab === 'media') ? 80 : 40;
     const qs = queryString({ limit, offset: state.offset });
     let data;
-    if (state.view === 'feed') data = await api(`/api/tweets?${qs}`);
-    else if (state.view === 'gallery') data = await api(`/api/media?${qs}`);
-    else if (state.view === 'authors') data = await api(`/api/authors?${qs}`);
-    else if (state.view === 'author' && state.authorTab === 'media') data = await api(`/api/media?${qs}`);
-    else if (state.view === 'author') data = await api(`/api/tweets?${qs}`);
-    else data = await api(`/api/errors?${qs}`);
+    const signal = signalOf(controller);
+    if (state.view === 'feed') data = await api(`/api/tweets?${qs}`, { signal });
+    else if (state.view === 'gallery') data = await api(`/api/media?${qs}`, { signal });
+    else if (state.view === 'authors') data = await api(`/api/authors?${qs}`, { signal });
+    else if (state.view === 'author' && state.authorTab === 'media') data = await api(`/api/media?${qs}`, { signal });
+    else if (state.view === 'author') data = await api(`/api/tweets?${qs}`, { signal });
+    else data = await api(`/api/errors?${qs}`, { signal });
     if (token !== state.loadToken) return;
     const batch = data.items || [];
     state.total = data.total;
@@ -637,11 +704,13 @@ async function loadMore() {
     setAppStatus(`${state.items.length.toLocaleString()} / ${state.total.toLocaleString()} 件`);
     appendNewItems();
   } catch (err) {
+    if (isAbortError(err)) return;
     if (token !== state.loadToken) return;
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
     state.done = true;
     setAppStatus('読み込みに失敗しました');
   } finally {
+    if (state.listAbort === controller) state.listAbort = null;
     if (token !== state.loadToken) return;
     state.loading = false;
     document.body.classList.remove('is-busy');
@@ -655,6 +724,8 @@ async function loadMore() {
 
 async function loadNetwork() {
   const token = state.loadToken;
+  const controller = beginAbort(state.listAbort);
+  state.listAbort = controller;
   setAppStatus('読み込み中…', { busy: true });
   canvas.classList.add('is-network');
   try {
@@ -665,15 +736,17 @@ async function loadNetwork() {
     });
     if (state.networkMode === 'directed') qs.set('mutual', '0');
     else if (state.networkIncludeDirected) qs.set('includeDirected', '1');
-    const data = await api(`/api/follow-graph?${qs}`);
+    const data = await api(`/api/follow-graph?${qs}`, { signal: signalOf(controller) });
     if (token !== state.loadToken) return;
     renderNetwork(data);
   } catch (err) {
+    if (isAbortError(err)) return;
     if (token !== state.loadToken) return;
     canvas.classList.remove('is-network');
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
     setAppStatus('読み込みに失敗しました');
   } finally {
+    if (state.listAbort === controller) state.listAbort = null;
     if (token !== state.loadToken) return;
     document.body.classList.remove('is-busy');
     canvas.setAttribute('aria-busy', 'false');
@@ -685,12 +758,7 @@ function fmtShortDate(s) {
   if (!s) return '';
   const d = new Date(s.includes('T') ? s : `${s}T00:00:00+09:00`);
   if (Number.isNaN(d.getTime())) return String(s);
-  return new Intl.DateTimeFormat('ja-JP', {
-    timeZone: 'Asia/Tokyo',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  }).format(d);
+  return FMT_SHORT_DATE.format(d);
 }
 
 function fmtMonthLabel(ym) {
@@ -738,7 +806,7 @@ function dashboardSourceRows(d, granularity) {
 }
 
 function fmtJstYmd(ms) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo' }).format(new Date(ms));
+  return FMT_JST_YMD.format(new Date(ms));
 }
 
 function dashboardPresetDates(preset, bounds) {
@@ -1313,12 +1381,17 @@ function renderDashboard() {
 }
 
 async function loadDashboard() {
+  const controller = beginAbort(state.dashboardAbort);
+  state.dashboardAbort = controller;
   setAppStatus('読み込み中…', { busy: true });
   canvas.innerHTML = '<div class="empty is-loading">読み込み中…</div>';
   try {
     const qs = dashboardQueryString();
-    state.dashboard = await api(qs ? `/api/dashboard?${qs}` : '/api/dashboard');
-    if (state.dashboard.bounds) state.dashboardBounds = state.dashboard.bounds;
+    state.dashboard = await api(qs ? `/api/dashboard?${qs}` : '/api/dashboard', { signal: signalOf(controller) });
+    if (state.dashboard.bounds) {
+      state.dashboardBounds = state.dashboard.bounds;
+      applyDateBounds(state.dashboard.bounds);
+    }
     if (state.dashboard.period) {
       if (state.dashboard.period.from) state.dashboardFrom = state.dashboard.period.from;
       if (state.dashboard.period.to) state.dashboardTo = state.dashboard.period.to;
@@ -1329,8 +1402,11 @@ async function loadDashboard() {
     }
     renderDashboard();
   } catch (err) {
+    if (isAbortError(err)) return;
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
     setAppStatus('読み込みに失敗しました');
+  } finally {
+    if (state.dashboardAbort === controller) state.dashboardAbort = null;
   }
 }
 
@@ -1488,6 +1564,14 @@ function mountNetworkGraph(data) {
   let nodesMoved = true;
   let userCam = false;
   let ego = null;
+  let cnvRect = null;
+  let cachedAccent = '#1da1f2';
+  let cachedFaint = '#aab8c2';
+  let lastNodeSizeMul = null;
+  let drawRaf = 0;
+  let tipNode = null;
+  let tipW = 160;
+  let tipH = 40;
 
   const degrees = nodes.filter((n) => !n.is_self).map((n) => n.degree || 0);
   const maxDegree = Math.max(1, ...(degrees.length ? degrees : [1]));
@@ -1507,13 +1591,47 @@ function mountNetworkGraph(data) {
     return lerp(7, 32, t) * sizeMul();
   }
 
+  // Precompute each node's radius once (instead of Math.log1p in the
+  // O(N^2) physics loop / draw) and set its base pixel size once.
+  lastNodeSizeMul = sizeMul();
+  for (const n of nodes) {
+    n._r = nodeR(n);
+    if (n.el) n.el.style.setProperty('--node-size', `${Math.max(8, n._r * 2)}px`);
+    if (n.el) n.el.classList.toggle('is-self', !!n.is_self);
+  }
+
+  function refreshCachedColors() {
+    cachedAccent = cssVar('--accent', '#1da1f2');
+    cachedFaint = cssVar('--faint', '#aab8c2');
+  }
+
+  function updateCnvRect() {
+    try {
+      cnvRect = cnv.getBoundingClientRect();
+    } catch {
+      cnvRect = null;
+    }
+    return cnvRect;
+  }
+
+  function recomputeNodeRadii() {
+    const mul = sizeMul();
+    if (mul === lastNodeSizeMul) return;
+    lastNodeSizeMul = mul;
+    for (const n of nodes) {
+      n._r = nodeR(n);
+      if (n.el) n.el.style.setProperty('--node-size', `${Math.max(8, n._r * 2)}px`);
+    }
+    nodesMoved = true;
+  }
+
   function graphBounds() {
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
     for (const n of nodes) {
-      const r = nodeR(n);
+      const r = n._r;
       if (n.x - r < minX) minX = n.x - r;
       if (n.y - r < minY) minY = n.y - r;
       if (n.x + r > maxX) maxX = n.x + r;
@@ -1636,12 +1754,23 @@ function mountNetworkGraph(data) {
   }
 
   function wake() {
+    recomputeNodeRadii();
+    refreshCachedColors();
+    if (state.networkKick && simulating) alpha = Math.max(alpha, state.networkKick);
     nodesMoved = true;
     startLoop();
   }
 
+  function scheduleDraw() {
+    if (drawRaf) return;
+    drawRaf = requestAnimationFrame(() => {
+      drawRaf = 0;
+      draw();
+    });
+  }
+
   function worldFromEvent(ev) {
-    const rect = cnv.getBoundingClientRect();
+    const rect = cnvRect || updateCnvRect() || { left: 0, top: 0 };
     const sx = ev.clientX - rect.left;
     const sy = ev.clientY - rect.top;
     return {
@@ -1661,7 +1790,7 @@ function mountNetworkGraph(data) {
     let best = null;
     let bestD = Infinity;
     for (const n of nodes) {
-      const r = nodeR(n) + 4;
+      const r = n._r + 4;
       const d = (n.x - wx) ** 2 + (n.y - wy) ** 2;
       if (d <= r * r && d < bestD) {
         best = n;
@@ -1680,6 +1809,9 @@ function mountNetworkGraph(data) {
     cnv.height = Math.round(height * dpr);
     cnv.style.width = `${width}px`;
     cnv.style.height = `${height}px`;
+    updateCnvRect();
+    refreshCachedColors();
+    tipNode = null;
     nodesMoved = true;
     if (!userCam) applyFit(true);
     draw();
@@ -1690,33 +1822,61 @@ function mountNetworkGraph(data) {
       const el = n.el;
       if (!el) continue;
       if (nodesMoved) {
-        const size = Math.max(8, nodeR(n) * 2 * cam.k);
-        const sx = width / 2 + cam.x + n.x * cam.k;
-        const sy = height / 2 + cam.y + n.y * cam.k;
-        el.style.setProperty('--node-size', `${size}px`);
-        el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
+        // Base size (--node-size) is set once on creation / slider change;
+        // per-frame positioning is GPU-composited transform only.
+        const sx = width / 2 + cam.x + n.x * cam.k - n._r;
+        const sy = height / 2 + cam.y + n.y * cam.k - n._r;
+        const transform = 'translate3d(' + sx + 'px,' + sy + 'px,0) scale(' + cam.k + ')';
+        if (n._elTransform !== transform) {
+          n._elTransform = transform;
+          el.style.transform = transform;
+        }
       }
       const dim = focusAmt * (1 - n.hl);
-      el.style.opacity = String(lerp(1, 0.16, dim));
-      el.style.filter = dim > 0.002 ? `grayscale(${(0.35 * dim).toFixed(3)})` : '';
-      el.classList.toggle('is-self', !!n.is_self);
-      el.classList.toggle('is-hover', n === hover || n === dragNode);
-      el.classList.toggle('is-related', isNeighbor(n));
+      const opacity = String(lerp(1, 0.16, dim));
+      if (n._elOpacity !== opacity) {
+        n._elOpacity = opacity;
+        el.style.opacity = opacity;
+      }
+      const filter = dim > 0.002 ? `grayscale(${(0.35 * dim).toFixed(3)})` : '';
+      if (n._elFilter !== filter) {
+        n._elFilter = filter;
+        el.style.filter = filter;
+      }
+      const isHover = n === hover || n === dragNode;
+      if (n._clsHover !== isHover) {
+        n._clsHover = isHover;
+        el.classList.toggle('is-hover', isHover);
+      }
+      const isRelated = isNeighbor(n);
+      if (n._clsRelated !== isRelated) {
+        n._clsRelated = isRelated;
+        el.classList.toggle('is-related', isRelated);
+      }
       const nameOn = Math.max(n.hl, labelByMode(n) ? 1 : 0);
-      el.classList.toggle('is-label', nameOn > 0.04);
-      if (n.nameEl) n.nameEl.style.opacity = String(nameOn);
+      const isLabel = nameOn > 0.04;
+      if (n._clsLabel !== isLabel) {
+        n._clsLabel = isLabel;
+        el.classList.toggle('is-label', isLabel);
+      }
+      if (n.nameEl) {
+        const nameOpacity = String(nameOn);
+        if (n._nameOpacity !== nameOpacity) {
+          n._nameOpacity = nameOpacity;
+          n.nameEl.style.opacity = nameOpacity;
+        }
+      }
     }
     if (!simulating && !dragNode && !panning) nodesMoved = false;
   }
 
   function drawArrowhead(ctx, tipX, tipY, ux, uy, size) {
+    // Adds the triangle to the current batched path (caller begins/fills).
     const aw = size * 0.58;
-    ctx.beginPath();
     ctx.moveTo(tipX, tipY);
     ctx.lineTo(tipX - ux * size - uy * aw, tipY - uy * size + ux * aw);
     ctx.lineTo(tipX - ux * size + uy * aw, tipY - uy * size - ux * aw);
     ctx.closePath();
-    ctx.fill();
   }
 
   function draw() {
@@ -1724,14 +1884,16 @@ function mountNetworkGraph(data) {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const accent = cssVar('--accent', '#1da1f2');
-    const faint = cssVar('--faint', '#aab8c2');
+    const accent = cachedAccent;
+    const faint = cachedFaint;
     ctx.save();
     ctx.translate(width / 2 + cam.x, height / 2 + cam.y);
     ctx.scale(cam.k, cam.k);
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
     const edgeFade = Math.max(0.08, 0.28 - links.length / 9000);
+    // Batch edges sharing stroke style/alpha/width into one path+stroke.
+    const batches = new Map();
     for (const l of links) {
       if (!linkVisible(l)) continue;
       const baseA = l.mutual ? 0.5 : edgeFade;
@@ -1742,18 +1904,15 @@ function mountNetworkGraph(data) {
       const hiW = 2.8 / cam.k;
       const color = l.mutual ? accent : faint;
       const widthW = lerp(lerp(baseW, dimW, focusAmt), hiW, l.hl);
-      ctx.strokeStyle = color;
-      ctx.fillStyle = color;
-      ctx.lineWidth = widthW;
-      ctx.globalAlpha = lerp(lerp(baseA, dimA, focusAmt), hiA, l.hl);
+      const alphaW = lerp(lerp(baseA, dimA, focusAmt), hiA, l.hl);
 
       const dx = l.target.x - l.source.x;
       const dy = l.target.y - l.source.y;
       const dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
       const ux = dx / dist;
       const uy = dy / dist;
-      const r1 = nodeR(l.source) + 1.2;
-      const r2 = nodeR(l.target) + 1.2;
+      const r1 = l.source._r + 1.2;
+      const r2 = l.target._r + 1.2;
       const room = dist - r1 - r2;
       const showArrow = !l.mutual && room > 8;
       const ah = showArrow ? Math.min(room * 0.32, 11 / cam.k) : 0;
@@ -1766,18 +1925,42 @@ function mountNetworkGraph(data) {
       const x2 = showArrow ? tipX - ux * ah * 0.7 : tipX;
       const y2 = showArrow ? tipY - uy * ah * 0.7 : tipY;
 
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-      if (showArrow && ah > 3 / cam.k) drawArrowhead(ctx, tipX, tipY, ux, uy, ah);
+      const key = `${color}|${widthW.toFixed(3)}|${alphaW.toFixed(3)}`;
+      let batch = batches.get(key);
+      if (!batch) {
+        batch = { color, widthW, alphaW, segments: [], arrows: [] };
+        batches.set(key, batch);
+      }
+      batch.segments.push(x1, y1, x2, y2);
+      if (showArrow && ah > 3 / cam.k) batch.arrows.push(tipX, tipY, ux, uy, ah);
     }
+    for (const batch of batches.values()) {
+      ctx.strokeStyle = batch.color;
+      ctx.fillStyle = batch.color;
+      ctx.lineWidth = batch.widthW;
+      ctx.globalAlpha = batch.alphaW;
+      ctx.beginPath();
+      for (let i = 0; i < batch.segments.length; i += 4) {
+        ctx.moveTo(batch.segments[i], batch.segments[i + 1]);
+        ctx.lineTo(batch.segments[i + 2], batch.segments[i + 3]);
+      }
+      ctx.stroke();
+      if (batch.arrows.length) {
+        ctx.beginPath();
+        for (let i = 0; i < batch.arrows.length; i += 5) {
+          drawArrowhead(ctx, batch.arrows[i], batch.arrows[i + 1], batch.arrows[i + 2], batch.arrows[i + 3], batch.arrows[i + 4]);
+        }
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
     ctx.restore();
     layoutNodes();
   }
 
   function hideTip() {
     hover = null;
+    tipNode = null;
     if (tip) tip.hidden = true;
   }
 
@@ -1785,20 +1968,26 @@ function mountNetworkGraph(data) {
     if (!tip) return;
     if (!state.networkTip || !n || dragNode || panning) {
       tip.hidden = true;
+      tipNode = null;
       return;
     }
-    const title = networkDisplayName(n) || n.username || '';
-    const bits = [n.username && n.name ? `@${n.username}` : '', `次数 ${n.degree}`].filter(Boolean);
-    if (!title && !bits.length) {
-      tip.hidden = true;
-      return;
+    if (tipNode !== n) {
+      const title = networkDisplayName(n) || n.username || '';
+      const bits = [n.username && n.name ? `@${n.username}` : '', `次数 ${n.degree}`].filter(Boolean);
+      if (!title && !bits.length) {
+        tip.hidden = true;
+        tipNode = null;
+        return;
+      }
+      tip.innerHTML = `${title ? `<b>${esc(title)}</b>` : ''}${bits.length ? `<span>${esc(bits.join(' · '))}</span>` : ''}`;
+      tip.hidden = false;
+      tipW = tip.offsetWidth || 160;
+      tipH = tip.offsetHeight || 40;
+      tipNode = n;
     }
-    tip.innerHTML = `${title ? `<b>${esc(title)}</b>` : ''}${bits.length ? `<span>${esc(bits.join(' · '))}</span>` : ''}`;
     tip.hidden = false;
-    const tw = tip.offsetWidth || 160;
-    const th = tip.offsetHeight || 40;
-    tip.style.left = `${Math.min(width - tw - 8, Math.max(8, sx + 14))}px`;
-    tip.style.top = `${Math.min(height - th - 8, Math.max(8, sy + 14))}px`;
+    tip.style.left = `${Math.min(width - tipW - 8, Math.max(8, sx + 14))}px`;
+    tip.style.top = `${Math.min(height - tipH - 8, Math.max(8, sy + 14))}px`;
   }
 
   function onPointerDown(ev) {
@@ -1826,7 +2015,7 @@ function mountNetworkGraph(data) {
       /* ignore */
     }
     ev.preventDefault();
-    if (!simulating) startLoop();
+    startLoop();
   }
 
   function onPointerMove(ev) {
@@ -1848,7 +2037,9 @@ function mountNetworkGraph(data) {
       }
       hideTip();
       nodesMoved = true;
-      draw();
+      if (dragNode) alpha = Math.max(alpha, 0.28);
+      startLoop();
+      scheduleDraw();
       return;
     }
     const next = nodeFromEvent(ev) || hit(w.x, w.y);
@@ -1861,8 +2052,11 @@ function mountNetworkGraph(data) {
     if (hover) {
       ego = hover;
       showTip(hover, w.sx, w.sy);
-    } else if (tip) tip.hidden = true;
-    if (!simulating) startLoop();
+    } else if (tip) {
+      tip.hidden = true;
+      tipNode = null;
+    }
+    startLoop();
   }
 
   function onPointerUp() {
@@ -1882,13 +2076,13 @@ function mountNetworkGraph(data) {
     wrap.style.cursor = 'grab';
     if (!clicked && moved < 8) ego = null;
     hideTip();
-    if (!simulating) startLoop();
+    startLoop();
   }
 
   function onPointerLeave() {
     if (dragNode || panning) return;
     hideTip();
-    if (!simulating) startLoop();
+    startLoop();
   }
 
   function onWheel(ev) {
@@ -1900,7 +2094,7 @@ function mountNetworkGraph(data) {
     cam.y = w.sy - height / 2 - w.y * next;
     cam.k = next;
     nodesMoved = true;
-    draw();
+    scheduleDraw();
   }
 
   function tick(now) {
@@ -1917,7 +2111,8 @@ function mountNetworkGraph(data) {
         alpha = Math.max(alpha, state.networkKick);
         state.networkKick = 0;
       }
-      alpha = dragNode ? Math.max(alpha, 0.28) : Math.max(0.18, alpha * 0.994);
+      alpha = dragNode ? Math.max(alpha, 0.28) : alpha * 0.985;
+      if (alpha >= 0.005 || dragNode) {
       const n = nodes.length;
     const tSpread = (state.networkSpread ?? 78) / 100;
     const tDist = (state.networkLinkDist ?? 72) / 100;
@@ -1947,7 +2142,7 @@ function mountNetworkGraph(data) {
           b.vx -= dx * f;
           b.vy -= dy * f;
         }
-        const minD = (nodeR(a) + nodeR(b)) * 2.6 + 18;
+        const minD = (a._r + b._r) * 2.6 + 18;
         if (dist < minD) {
           const push = ((minD - dist) / dist) * 0.55;
           if (a.fx == null) {
@@ -2004,11 +2199,13 @@ function mountNetworkGraph(data) {
       node.x += node.vx;
       node.y += node.vy;
     }
+      }
     }
-    if (simulating && !userCam && !dragNode && !panning) applyFit(false);
+    if (simulating && !userCam && !dragNode && !panning && (alpha >= 0.005 || dragNode)) applyFit(false);
     stepHighlights(dt);
     draw();
-    if (simulating || highlightsBusy()) raf = requestAnimationFrame(tick);
+    const settled = !simulating || (alpha < 0.005 && !dragNode);
+    if (!settled || dragNode || panning || highlightsBusy()) raf = requestAnimationFrame(tick);
     else raf = 0;
   }
 
@@ -2100,6 +2297,8 @@ function mountNetworkGraph(data) {
     running = false;
     cancelAnimationFrame(raf);
     raf = 0;
+    if (drawRaf) cancelAnimationFrame(drawRaf);
+    drawRaf = 0;
     if (state.networkWake === wake) state.networkWake = null;
     hideTip();
     ro.disconnect();
@@ -2129,22 +2328,100 @@ function mountNetworkGraph(data) {
   };
 }
 
+function sizedThumbUrl(f, width) {
+  if (!f) return '';
+  const thumb = f.thumb || '';
+  if (thumb) {
+    if (/[?&]w=\d+/.test(thumb)) return thumb.replace(/([?&]w=)\d+/, `$1${width}`);
+    return `${thumb}${thumb.includes('?') ? '&' : '?'}w=${width}`;
+  }
+  return f.url || '';
+}
+
+function hiResThumbUrl(f) {
+  return sizedThumbUrl(f, 1280);
+}
+
+function mediaCellHtml(f, i, tweetId, author, extraClass = '') {
+  const tip = mediaHoverText(f, author);
+  const cls = extraClass ? `media-cell ${extraClass}` : 'media-cell';
+  const attrs = `class="${cls}" data-open="${esc(tweetId)}" data-idx="${i}" title="${esc(tip.replace(/\n/g, ' · '))}"`;
+  const data = `data-name="${esc(f.name || '')}" data-size="${esc(f.size ?? '')}" data-kind="${esc(f.kind || '')}"`;
+  let media = '';
+  if (f.kind === 'video') {
+    media = `<video src="${esc(f.url)}" muted playsinline preload="none" ${data}></video>`;
+  } else {
+    media = `<img src="${esc(hiResThumbUrl(f))}" alt="${esc(f.name || '')}" loading="lazy" decoding="async" ${data}>`;
+  }
+  return `<div ${attrs}>${media}<div class="media-tip" data-author="${esc(author || '')}">${esc(tip)}</div></div>`;
+}
+
 function mediaGrid(files, tweetId, author) {
   if (!files || !files.length) return '';
-  const n = Math.min(files.length, 4);
-  const cells = files.slice(0, 4).map((f, i) => {
-    const tip = mediaHoverText(f, author);
-    const attrs = `class="media-cell" data-open="${esc(tweetId)}" data-idx="${i}" title="${esc(tip.replace(/\n/g, ' · '))}"`;
-    const data = `data-name="${esc(f.name || '')}" data-size="${esc(f.size ?? '')}" data-kind="${esc(f.kind || '')}"`;
-    let media = '';
-    if (f.kind === 'video') {
-      media = `<video src="${esc(f.url)}" muted playsinline preload="metadata" ${data}></video>`;
-    } else {
-      media = `<img src="${esc(f.url)}" alt="${esc(f.name || '')}" loading="lazy" ${data}>`;
+  if (files.length <= 4) {
+    const cells = files.map((f, i) => mediaCellHtml(f, i, tweetId, author));
+    return `<div class="media-grid n${files.length}">${cells.join('')}</div>`;
+  }
+  const slides = files.map((f, i) => mediaCellHtml(f, i, tweetId, author, 'media-slide'));
+  return `<div class="media-carousel" data-carousel data-total="${files.length}">
+    <div class="media-carousel-track">${slides.join('')}</div>
+    <button type="button" class="media-carousel-nav prev" data-carousel-nav="-1" aria-label="前のメディア" hidden>‹</button>
+    <button type="button" class="media-carousel-nav next" data-carousel-nav="1" aria-label="次のメディア">›</button>
+    <div class="media-carousel-count" aria-live="polite">1 / ${files.length}</div>
+  </div>`;
+}
+
+function syncCarousel(carousel) {
+  if (!carousel) return;
+  const track = carousel.querySelector('.media-carousel-track');
+  if (!track) return;
+  const slides = track.querySelectorAll('.media-slide');
+  const total = slides.length || Number(carousel.getAttribute('data-total') || 0);
+  if (!total) return;
+  const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+  const left = track.scrollLeft;
+  let current = 1;
+  if (maxScroll > 0 && left >= maxScroll - 4) {
+    current = total;
+  } else {
+    let bestDist = Infinity;
+    for (let i = 0; i < slides.length; i++) {
+      const dist = Math.abs(slides[i].offsetLeft - left);
+      if (dist < bestDist) {
+        bestDist = dist;
+        current = i + 1;
+      }
     }
-    return `<div ${attrs}>${media}<div class="media-tip" data-author="${esc(author || '')}">${esc(tip)}</div></div>`;
+  }
+  const countEl = carousel.querySelector('.media-carousel-count');
+  if (countEl) countEl.textContent = `${current} / ${total}`;
+  const prevBtn = carousel.querySelector('.media-carousel-nav.prev');
+  const nextBtn = carousel.querySelector('.media-carousel-nav.next');
+  if (prevBtn) prevBtn.hidden = left <= 4;
+  if (nextBtn) nextBtn.hidden = maxScroll <= 4 || left >= maxScroll - 4;
+}
+
+let carouselRaf = 0;
+let pendingCarousel = null;
+
+function scheduleSyncCarousel(carousel) {
+  if (!carousel) return;
+  pendingCarousel = carousel;
+  if (carouselRaf) return;
+  carouselRaf = requestAnimationFrame(() => {
+    carouselRaf = 0;
+    const current = pendingCarousel;
+    pendingCarousel = null;
+    syncCarousel(current);
   });
-  return `<div class="media-grid n${n}">${cells.join('')}</div>`;
+}
+
+function stepCarousel(carousel, dir) {
+  const track = carousel && carousel.querySelector('.media-carousel-track');
+  if (!track) return;
+  const firstSlide = track.querySelector('.media-slide');
+  const step = firstSlide ? firstSlide.getBoundingClientRect().width + 4 : Math.max(200, track.clientWidth * 0.8);
+  track.scrollBy({ left: dir * step, behavior: 'smooth' });
 }
 
 function isSafeImageUrl(url) {
@@ -2165,7 +2442,7 @@ function avatarHtml(name, username, imageUrl, { size = 'normal', className = 'av
   const initial = String(name || username || '?').slice(0, 1).toUpperCase();
   const src = sizedProfileImage(imageUrl, size);
   const img = src
-    ? `<img src="${esc(src)}" alt="" draggable="false" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+    ? `<img src="${esc(src)}" alt="" draggable="false" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`
     : '';
   const inner = `${img}<span class="avatar-fallback">${esc(initial)}</span>`;
   if (openAuthor && username) {
@@ -2244,9 +2521,10 @@ function galleryItemHtml(m, i) {
     ? `data-name="${esc(f.name || '')}" data-size="${esc(f.size ?? '')}" data-kind="${esc(f.kind || '')}"`
     : '';
   if (f && f.kind === 'video') {
-    media = `<video src="${esc(f.url)}" muted preload="metadata" ${data}></video>`;
+    media = `<video src="${esc(f.url)}" muted preload="none" ${data}></video>`;
   } else if (f) {
-    media = `<img src="${esc(f.url)}" alt="${esc(f.name || '')}" loading="lazy" ${data}>`;
+    const thumbWidth = (GALLERY_SIZES[state.gallerySize] || GALLERY_SIZES[2]).thumb;
+    media = `<img src="${esc(sizedThumbUrl(f, thumbWidth))}" alt="${esc(f.name || '')}" loading="lazy" decoding="async" ${data}>`;
   }
   return `<button type="button" class="g-item" data-gidx="${i}" title="${esc(tip.replace(/\n/g, ' · '))}">
         ${media}
@@ -2292,8 +2570,8 @@ function profileHtml(p) {
     .map((m) => {
       const f = m.file || (m.files && m.files[0]);
       if (!f) return '';
-      if (f.kind === 'video') return `<video src="${esc(f.url)}" muted preload="metadata"></video>`;
-      return `<img src="${esc(f.url)}" alt="">`;
+      if (f.kind === 'video') return `<video src="${esc(f.url)}" muted preload="none"></video>`;
+      return `<img src="${esc(hiResThumbUrl(f))}" alt="" loading="lazy" decoding="async">`;
     })
     .join('');
   const types = (p.media_types || []).map((t) => `${t.media_type} ${t.c}`).join(' · ');
@@ -2407,18 +2685,21 @@ function appendNewItems() {
   }
   ensureListShell();
   const slice = state.items.slice(state.rendered);
+  let insertedContainer = null;
   if (state.view === 'feed' || (state.view === 'author' && state.authorTab !== 'media')) {
-    canvas.querySelector('.feed').insertAdjacentHTML('beforeend', slice.map(feedCardHtml).join(''));
+    insertedContainer = canvas.querySelector('.feed');
+    insertedContainer.insertAdjacentHTML('beforeend', slice.map(feedCardHtml).join(''));
   } else if (state.view === 'gallery' || (state.view === 'author' && state.authorTab === 'media')) {
     const html = slice.map((m, i) => galleryItemHtml(m, state.rendered + i)).join('');
-    canvas.querySelector('.gallery').insertAdjacentHTML('beforeend', html);
+    insertedContainer = canvas.querySelector('.gallery');
+    insertedContainer.insertAdjacentHTML('beforeend', html);
   } else if (state.view === 'authors') {
     canvas.querySelector('.author-grid').insertAdjacentHTML('beforeend', slice.map(authorCardHtml).join(''));
   } else if (state.view === 'errors') {
     canvas.querySelector('table.data tbody').insertAdjacentHTML('beforeend', slice.map(errorRowHtml).join(''));
   }
   state.rendered = state.items.length;
-  bindMediaMeta(canvas);
+  if (insertedContainer) bindMediaMeta(newlyInserted(insertedContainer, slice.length, 'append'));
   bindLoadMoreObserver();
   maybePrefetchMore();
 }
@@ -2448,13 +2729,13 @@ function insertFeedItems(items, { position = 'append', date = null } = {}) {
     state.items = state.items.concat(items);
     state.rendered = state.items.length;
   }
-  bindMediaMeta(canvas);
+  bindMediaMeta(newlyInserted(feed, items.length + (sep ? 1 : 0), position));
   bindLoadMoreObserver();
 }
 
-async function loadDayTweets(date, { position = 'append' } = {}) {
+async function loadDayTweets(date, { position = 'append', signal } = {}) {
   if (!date || state.dateLoaded.has(date)) return false;
-  const data = await api(`/api/tweets?${queryString({ date, limit: 100, offset: 0 })}`);
+  const data = await api(`/api/tweets?${queryString({ date, limit: 100, offset: 0 })}`, { signal });
   const batch = data.items || [];
   state.dateLoaded.add(date);
   if (!batch.length) return false;
@@ -2470,20 +2751,24 @@ async function loadAdjacentDate(dir) {
   if (dir === 'newer' && canvas.querySelector('.date-load-pending')) return;
 
   state.loading = true;
+  const controller = beginAbort(state.listAbort);
+  state.listAbort = controller;
+  const signal = signalOf(controller);
   if (dir === 'newer') showDateLoadPending();
   try {
     const adj = await api(
       `/api/tweets/dates/adjacent?${queryString({
         date: edgeDate,
         dir: dir === 'newer' ? 'next' : 'prev',
-      })}`
+      })}`,
+      { signal }
     );
     if (!adj.date) {
       state.dateEdgeDone[doneKey] = true;
       if (dir === 'newer') setLoadMoreStatus('これより新しい日はありません');
       return;
     }
-    const loaded = await loadDayTweets(adj.date, { position: dir === 'newer' ? 'prepend' : 'append' });
+    const loaded = await loadDayTweets(adj.date, { position: dir === 'newer' ? 'prepend' : 'append', signal });
     if (!loaded) {
       if (dir === 'newer') state.dateNewest = adj.date;
       else state.dateOldest = adj.date;
@@ -2494,10 +2779,13 @@ async function loadAdjacentDate(dir) {
     updateDateBrowseStatus();
     setLoadMoreStatus('上にスクロールで新しい日 · 下にスクロールで古い日');
   } catch {
-    /* ignore */
+    /* ignore AbortError and other date-browse failures */
   } finally {
+    if (state.listAbort === controller) {
+      state.listAbort = null;
+      state.loading = false;
+    }
     hideDateLoadPending();
-    state.loading = false;
   }
 }
 
@@ -2533,12 +2821,17 @@ async function openDateBrowse(date) {
   state.dateNewest = date;
   state.dateOldest = date;
   state.dateEdgeDone = { newer: false, older: false };
+  syncDateWheelListener();
   const keepProfile = state.view === 'author' && state.authorTab !== 'media' && !!state.profile;
   resetList({ keepProfile });
+  const token = state.loadToken;
+  const controller = beginAbort(state.listAbort);
+  state.listAbort = controller;
   showListLoading({ keepProfile });
   state.loading = true;
   try {
-    const data = await api(`/api/tweets?${queryString({ date, limit: 100, offset: 0 })}`);
+    const data = await api(`/api/tweets?${queryString({ date, limit: 100, offset: 0 })}`, { signal: signalOf(controller) });
+    if (token !== state.loadToken) return;
     const batch = data.items || [];
     canvas.querySelector('.list-loading')?.remove();
     if (!batch.length) {
@@ -2571,12 +2864,13 @@ async function openDateBrowse(date) {
     }
     const feed = canvas.querySelector('.feed');
     feed.innerHTML = feedDateSepHtml(date) + batch.map(feedCardHtml).join('');
-    bindMediaMeta(canvas);
+    bindMediaMeta(newlyInserted(feed, batch.length + 1, 'append'));
     updateDateBrowseStatus();
     syncDateFilterInput();
     setLoadMoreStatus('上にスクロールで新しい日 · 下にスクロールで古い日');
     canvas.scrollTop = 0;
   } catch (err) {
+    if (isAbortError(err) || token !== state.loadToken) return;
     if (keepProfile) {
       canvas.querySelector('.list-loading')?.remove();
       const feed = canvas.querySelector('.feed');
@@ -2587,7 +2881,8 @@ async function openDateBrowse(date) {
     }
     setAppStatus('読み込みに失敗しました');
   } finally {
-    state.loading = false;
+    if (state.listAbort === controller) state.listAbort = null;
+    if (token === state.loadToken) state.loading = false;
   }
 }
 
@@ -2621,6 +2916,8 @@ function applyTheme() {
   if (meta) meta.content = resolved === 'dark' ? '#000000' : '#1DA1F2';
   const sel = $('theme');
   if (sel && sel.value !== state.theme) sel.value = state.theme;
+  // Refresh cached canvas edge colours (wake() re-reads CSS vars off-frame).
+  if (typeof state.networkWake === 'function') state.networkWake();
 }
 
 function renderDb() {
@@ -2807,9 +3104,12 @@ async function openAuthor(username, { pushHash = true } = {}) {
   setRailOpen(false);
   setFiltersOpen(false);
   resetList();
+  const controller = beginAbort(state.authorAbort);
+  state.authorAbort = controller;
   showListLoading();
   try {
-    state.profile = await api(`/api/authors/${encodeURIComponent(uname)}`);
+    state.profile = await api(`/api/authors/${encodeURIComponent(uname)}`, { signal: signalOf(controller) });
+    if (state.authorAbort !== controller) return;
     canvas.innerHTML = `${profileHtml(state.profile)}<div class="feed"></div><div class="load-more" id="load-more"></div>`;
     setAppStatus('読み込み中…', { busy: true });
     if (pushHash) {
@@ -2819,8 +3119,11 @@ async function openAuthor(username, { pushHash = true } = {}) {
     if (state.dateFocus) openDateBrowse(state.dateFocus);
     else loadMore();
   } catch (err) {
+    if (isAbortError(err)) return;
     canvas.innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
     setAppStatus('読み込みに失敗しました');
+  } finally {
+    if (state.authorAbort === controller) state.authorAbort = null;
   }
 }
 
@@ -2837,9 +3140,22 @@ function setAuthorTab(tab) {
   else loadMore();
 }
 
+function newlyInserted(container, count, position = 'append') {
+  if (!container || !count) return [];
+  const kids = Array.from(container.children || []);
+  return position === 'prepend' ? kids.slice(0, count) : kids.slice(-count);
+}
+
 function bindMediaMeta(root) {
   if (!root) return;
-  for (const v of root.querySelectorAll('video')) {
+  const roots = Array.isArray(root) || root instanceof NodeList ? Array.from(root) : [root];
+  const videos = [];
+  for (const r of roots) {
+    if (!r) continue;
+    if (r.tagName === 'VIDEO') videos.push(r);
+    else if (typeof r.querySelectorAll === 'function') videos.push(...r.querySelectorAll('video'));
+  }
+  for (const v of videos) {
     if (v.dataset.metaBound === '1') continue;
     v.dataset.metaBound = '1';
     const apply = () => {
@@ -2861,8 +3177,9 @@ function bindMediaMeta(root) {
       const key = v.dataset.name || '';
       if (key && typeof CSS !== 'undefined' && CSS.escape) {
         const sel = CSS.escape(key);
-        const dimEl = root.querySelector(`[data-media-dim="${sel}"]`);
-        const durEl = root.querySelector(`[data-media-dur="${sel}"]`);
+        const scope = v.closest('.media-detail') || roots.find((r) => r && typeof r.contains === 'function' && r.contains(v)) || document;
+        const dimEl = scope.querySelector(`[data-media-dim="${sel}"]`);
+        const durEl = scope.querySelector(`[data-media-dur="${sel}"]`);
         if (dimEl) dimEl.textContent = fmtDims(f) || '—';
         if (durEl) durEl.textContent = fmtDuration(v.duration) || '—';
       }
@@ -2896,7 +3213,7 @@ function inspectorMediaHtml(tweet) {
           ? `<video src="${esc(f.url)}" muted playsinline preload="metadata" data-name="${esc(f.name || '')}" data-size="${esc(
               f.size ?? ''
             )}"></video>`
-          : `<img src="${esc(f.url)}" alt="">`;
+          : `<img src="${esc(f.url)}" alt="" decoding="async">`;
       const tip = mediaHoverText(f, tweet.author_username);
       return `<div class="media-detail">
         <div class="media-cell" data-open="${esc(tweet.tweet_id)}" data-idx="${i}" title="${esc(tip.replace(/\n/g, ' · '))}">
@@ -2971,13 +3288,16 @@ async function loadDb() {
 }
 
 async function selectTweet(id) {
+  const controller = beginAbort(state.tweetAbort);
+  state.tweetAbort = controller;
   state.selectedId = id;
   setInspectorOpen(true);
   $('ins-title').textContent = id;
   $('ins-body').innerHTML = '<div class="muted">読み込み中…</div>';
   highlightSelected();
   try {
-    const tweet = await api(`/api/tweets/${encodeURIComponent(id)}`);
+    const tweet = await api(`/api/tweets/${encodeURIComponent(id)}`, { signal: signalOf(controller) });
+    if (state.tweetAbort !== controller) return;
     state.tweet = tweet;
     const xUrl = `https://x.com/i/web/status/${encodeURIComponent(id)}`;
     const author = tweet.author || (tweet.record && tweet.record.author) || null;
@@ -3045,9 +3365,13 @@ async function selectTweet(id) {
       <div class="rail-label">record JSON</div>
       <pre class="json">${esc(JSON.stringify(tweet.record || tweet, null, 2))}</pre>
     `;
-    bindMediaMeta($('ins-body'));
+    const insBody = $('ins-body');
+    bindMediaMeta(newlyInserted(insBody, insBody.children.length, 'append'));
   } catch (err) {
+    if (isAbortError(err)) return;
     $('ins-body').innerHTML = `<div class="error-banner">${esc(err.message)}</div>`;
+  } finally {
+    if (state.tweetAbort === controller) state.tweetAbort = null;
   }
 }
 
@@ -3140,6 +3464,14 @@ async function onCanvasClick(e) {
     openDateBrowse(dateBtn.getAttribute('data-open-date'));
     return;
   }
+  const carouselNav = e.target.closest('[data-carousel-nav]');
+  if (carouselNav) {
+    e.preventDefault();
+    e.stopPropagation();
+    const dir = Number(carouselNav.getAttribute('data-carousel-nav') || 0);
+    stepCarousel(carouselNav.closest('[data-carousel]'), dir);
+    return;
+  }
   const open = e.target.closest('[data-open]');
   if (open) {
     e.preventDefault();
@@ -3229,7 +3561,7 @@ function bind() {
   const inspectorScrim = $('inspector-scrim');
   if (inspectorScrim) inspectorScrim.addEventListener('click', () => setInspectorOpen(false));
 
-  const reload = debounce(() => {
+  function reloadNow() {
     if (state.view === 'db') loadDb();
     else if (state.view === 'network') {
       resetList();
@@ -3247,7 +3579,8 @@ function bind() {
       showListLoading();
       loadMore();
     }
-  }, 220);
+  }
+  const reload = debounce(reloadNow, 220);
   $('q').addEventListener('input', (e) => {
     state.q = e.target.value;
     reload();
@@ -3324,8 +3657,8 @@ function bind() {
   });
   const reloadNetworkData = debounce(() => {
     persistNetworkSettings();
-    if (state.view === 'network') reload();
-  }, 360);
+    if (state.view === 'network') reloadNow();
+  }, 250);
   function setNetworkLimit(raw) {
     state.networkLimit = clampNum(raw, 10, 800, 180);
     const range = $('network-limit');
@@ -3393,6 +3726,14 @@ function bind() {
     openAuthor(btn.getAttribute('data-author'));
   });
   canvas.addEventListener('click', onCanvasClick);
+  canvas.addEventListener(
+    'scroll',
+    (e) => {
+      const track = e.target && e.target.classList && e.target.classList.contains('media-carousel-track') ? e.target : null;
+      if (track) scheduleSyncCarousel(track.closest('[data-carousel]'));
+    },
+    true
+  );
   $('ins-close').addEventListener('click', () => setInspectorOpen(false));
   $('ins-body').addEventListener('click', onCanvasClick);
   $('lb-close').addEventListener('click', () => lightbox.close());
@@ -3409,9 +3750,9 @@ function bind() {
       onDateBrowseScroll();
       return;
     }
-    if (canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 80) loadMore();
+    if (canvas.scrollTop + canvas.clientHeight >= canvas.scrollHeight - 80) requestLoadMore();
   }, { passive: true });
-  canvas.addEventListener('wheel', onDateBrowseWheel, { passive: false });
+  syncDateWheelListener();
 
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
@@ -3443,8 +3784,11 @@ function bind() {
   window.addEventListener('popstate', () => {
     if (!applyLocation()) setView('feed');
   });
-  window.addEventListener('resize', () => {
+  const redrawDashboardOnResize = debounce(() => {
     if (state.view === 'dashboard' && state.dashboard) bindDashboardCharts();
+  }, 150);
+  window.addEventListener('resize', () => {
+    redrawDashboardOnResize();
     if (!isNarrow()) {
       setRailOpen(false);
       setFiltersOpen(false);
