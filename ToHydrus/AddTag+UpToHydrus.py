@@ -10,6 +10,7 @@ import glob
 import re
 import numpy as np
 import hydrus_api
+from hydrus_env import get_hydrus_config
 from hydrus_api import TagAction
 from PIL import Image
 from transformers import Qwen2VLForConditionalGeneration, AutoProcessor
@@ -18,8 +19,7 @@ from qwen_vl_utils import process_vision_info
 # ==========================================
 # 設定エリア (Configuration)
 # ==========================================
-HYDRUS_API_URL = "http://127.0.0.1:45869"
-HYDRUS_API_KEY = "REDACTED_HYDRUS_API_KEY"  # Hydrusで発行したキー
+HYDRUS_API_KEY, HYDRUS_API_URL = get_hydrus_config()  # .env または環境変数から取得
 BASE_DIR = "../downloads"                     # ツイートフォルダのルート
 WD14_MODEL_PATH = "model.onnx"               # ダウンロードしたWD14モデルパス
 WD14_TAGS_PATH = "selected_tags.csv"         # ダウンロードしたタグリスト

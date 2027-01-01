@@ -1,8 +1,9 @@
 import hydrus_api
+from hydrus_env import get_hydrus_config
 
 # AddTag+UpToHydrus.py と同じ設定にしてください
-HYDRUS_API_URL = "http://127.0.0.1:45869"
-HYDRUS_API_KEY = "REDACTED_HYDRUS_API_KEY"  # Hydrusで発行したキー
+# .env または環境変数から取得（HYDRUS_API_KEY / HYDRUS_API_URL）
+HYDRUS_API_KEY, HYDRUS_API_URL = get_hydrus_config()
 
 client = hydrus_api.Client(HYDRUS_API_KEY, HYDRUS_API_URL)
 
