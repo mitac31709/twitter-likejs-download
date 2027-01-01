@@ -47,5 +47,8 @@
     "rettiwt-api": "^7.2.0",
     "sharp": "^0.35.6",
     "tough-cookie": "^6.1.1"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true
   }
 }

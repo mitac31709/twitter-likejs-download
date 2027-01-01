@@ -131,3 +131,30 @@ npm test
 
 - `.env` / `config.json` / `cookies.txt` / `rettiwt-api-key.txt` は git に含めない
 - 公開前に `git log -p -- config.json` で履歴に秘密情報がないか確認
+
+## Hydrus 連携（`ToHydrus/`）
+
+Hydrus へタグ付けする補助スクリプト（`AddTag+UpToHydrus.py` / `check.py`）の API キーは、コードではなく `.env`（または環境変数）から読み込みます。
+
+- `HYDRUS_API_KEY`（必須）: Hydrus の設定画面で発行した API キー
+- `HYDRUS_API_URL`（任意）: 接続先 URL（既定: `http://localhost:45869`）
+
+公開用に旧バージョンの直書きキーは除去しています。利用前に `.env` に新しいキーを設定してください。
+
+## ビューアの「データ取得」パネル（任意・Linux + systemd user 環境向け）
+
+ローカルビューア（`npm run browse`）のダッシュボードに「データ取得」パネルを表示し、ブラウザからいいね同期・ツイート取得を起動できます。
+
+- **実行方式**: ビューアを動かしている Linux マシン上の `systemd-run --user` から `src/viewer/job-runner.js` を起動し、SSH 経由でリモート PC（Windows 想定）の `npm run` を実行します。完了後にリモートの `data/tweets.db`（＋WAL）を取得して WAL を畳み込み、古い DB を最大2世代バックアップしたうえで差し替え、ビューアの user サービスを再起動します。
+- **有効条件**: プロジェクトルートに `job-token` ファイルを置いたときだけ有効です（置かなければ API は 503 を返す fail-closed 仕様）。`job-token` は `.gitignore` 済みです。生成例:
+  ```bash
+  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))" > job-token
+  chmod 600 job-token
+  ```
+  パネル開始時に入力したトークンはブラウザの `localStorage` に保存され、リクエストヘッダ `x-job-token` として送られます。
+- **必要な `.env` 設定**:
+  - `VIEWER_JOBS_SSH_HOST`: リモート PC の SSH 接続先（`~/.ssh/config` の Host 名など）
+  - `VIEWER_JOBS_REMOTE_DIR`: リモート PC 上のプロジェクトディレクトリ（例: `E:/Prog/twitter-likejs-download`）
+  - 任意: `VIEWER_JOBS_SERVICE_NAME`（既定: `twitter-likes-viewer.service`）、`VIEWER_JOBS_HEALTH_URL`（既定: `http://localhost:3847/api/stats`）
+- **リモート PC 側の前提**: OpenSSH サーバーで `ssh`・`scp -O` がパスワードレスで通ること、リモート側に `.env` / Cookie / `like.js` などの認証情報が設定済みで、手動で `npm run likes:api-direct:until-boundary` や `npm run all` が動くこと。
+- **セキュリティ注意**: ビューア本体はログイン認証を持たず、既定では LAN / Tailscale からもアクセス可能です。信頼できるネットワーク内でのみ起動してください。外部ネットワークへ公開（ポート転送や公開プロキシ等）しないでください。

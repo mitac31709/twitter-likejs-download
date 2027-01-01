@@ -1350,9 +1350,21 @@ function renderDashboard() {
         <div class="dash-authors">${topAuthorsHtml || '<div class="muted">データなし</div>'}</div>
       </div>
     </section>
+
+    <section class="dash-panel jobs-panel" id="jobs-panel">
+      <div class="dash-panel-head"><div><h2>データ取得</h2><p>リモートPCで実行してDBをこのビューアに反映します（完了後、ページ再読み込みで新データが見えます）</p></div></div>
+      <div class="jobs-controls">
+        <label class="jobs-token">実行トークン <input type="password" id="job-token" autocomplete="off" placeholder="初回だけ入力（このブラウザに保存）" /></label>
+        <button type="button" class="text-btn" id="job-start-likes">いいね同期</button>
+        <button type="button" class="text-btn" id="job-start-fetch">ツイート+メディア取得</button>
+      </div>
+      <p class="jobs-status muted" id="job-status">状態を確認中…</p>
+      <pre class="jobs-log" id="job-log" hidden></pre>
+    </section>
   </div>`;
 
   bindDashboardCharts();
+  mountJobsPanel();
   for (const btn of canvas.querySelectorAll('[data-dash-period]')) {
     btn.addEventListener('click', () => {
       applyDashboardPeriod(btn.getAttribute('data-dash-period') || 'all');
@@ -1378,6 +1390,90 @@ function renderDashboard() {
       bindDashboardCharts();
     });
   }
+}
+
+let jobsTimer = null;
+function jobToken() {
+  try { return localStorage.getItem('viewer.jobToken') || ''; } catch { return ''; }
+}
+async function refreshJobsPanel() {
+  const statusEl = document.getElementById('job-status');
+  const logEl = document.getElementById('job-log');
+  if (!statusEl) return;
+  try {
+    const data = await api('/api/jobs/status');
+    const st = data.state;
+    if (!data.enabled) {
+      statusEl.textContent = 'ジョブ機能は無効です（サーバーに job-token がありません）。';
+    } else if (!st) {
+      statusEl.textContent = 'まだ実行履歴がありません。';
+    } else if (st.state === 'running') {
+      statusEl.textContent = `実行中: ${st.label || st.job}（${st.phase === 'db-sync' ? 'DB反映中' : 'リモートで取得中'}）開始 ${st.started_at || ''}`;
+    } else if (st.state === 'done') {
+      statusEl.textContent = `完了: ${st.label || st.job} ${st.ended_at || ''}（ページを再読み込みすると新しいデータが見えます）`;
+    } else {
+      statusEl.textContent = `失敗: ${st.error || ''}`;
+    }
+    if (logEl) {
+      const tail = data.log_tail || '';
+      logEl.hidden = !tail;
+      logEl.textContent = tail;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    const running = !!(st && st.state === 'running');
+    for (const id of ['job-start-likes', 'job-start-fetch']) {
+      const b = document.getElementById(id);
+      if (b) b.disabled = running || !data.enabled;
+    }
+    if (running && !jobsTimer) {
+      jobsTimer = setInterval(() => {
+        if (!document.getElementById('jobs-panel')) {
+          clearInterval(jobsTimer);
+          jobsTimer = null;
+          return;
+        }
+        refreshJobsPanel();
+      }, 5000);
+    }
+    if (!running && jobsTimer) {
+      clearInterval(jobsTimer);
+      jobsTimer = null;
+    }
+  } catch (e) {
+    statusEl.textContent = '状態の取得に失敗: ' + e.message;
+  }
+}
+async function startJob(job) {
+  const input = document.getElementById('job-token');
+  const token = (input && input.value.trim()) || jobToken();
+  if (!token) {
+    alert('実行トークンを入力してください');
+    if (input) input.focus();
+    return;
+  }
+  try { localStorage.setItem('viewer.jobToken', token); } catch { /* ignore */ }
+  try {
+    const res = await fetch('/api/jobs/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-job-token': token },
+      body: JSON.stringify({ job }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    refreshJobsPanel();
+  } catch (e) {
+    const s = document.getElementById('job-status');
+    if (s) s.textContent = '開始できませんでした: ' + e.message;
+  }
+}
+function mountJobsPanel() {
+  const tokenInput = document.getElementById('job-token');
+  if (tokenInput && jobToken()) tokenInput.value = jobToken();
+  const likesBtn = document.getElementById('job-start-likes');
+  if (likesBtn) likesBtn.addEventListener('click', () => startJob('likes-sync'));
+  const fetchBtn = document.getElementById('job-start-fetch');
+  if (fetchBtn) fetchBtn.addEventListener('click', () => startJob('fetch-all'));
+  refreshJobsPanel();
 }
 
 async function loadDashboard() {

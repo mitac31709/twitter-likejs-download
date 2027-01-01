@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
 const fsp = require('fs/promises');
 const os = require('os');
@@ -706,6 +707,34 @@ function createViewerServer(options = {}) {
   const thumbs = createThumbLimiter(Math.min(4, Math.max(2, os.cpus().length - 1)));
   const ownsDb = !options.db;
 
+  // --- data fetch jobs: run fetch scripts via job-runner.js (SSH remote fetch + DB sync back).
+  // Start requires the token in <project>/job-token (mode 600, value never served);
+  // missing token file disables the feature (fail closed).
+  const jobsDir = path.join(path.dirname(dbPath), 'jobs');
+  const jobStatePath = path.join(jobsDir, 'state.json');
+  const jobTokenPath = options.jobTokenPath || process.env.JOB_TOKEN_FILE || path.join(__dirname, '..', '..', 'job-token');
+  const JOB_DEFS = { 'likes-sync': 'いいね同期', 'fetch-all': 'ツイート+メディア取得' };
+  function readJobState() {
+    try { return JSON.parse(fs.readFileSync(jobStatePath, 'utf8')); } catch { return null; }
+  }
+  function readJobToken() {
+    try { return fs.readFileSync(jobTokenPath, 'utf8').trim() || null; } catch { return null; }
+  }
+  function jobTokenOk(req) {
+    const expected = readJobToken();
+    if (!expected) return false;
+    const a = Buffer.from(String(req.headers['x-job-token'] || ''));
+    const b = Buffer.from(expected);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  }
+  function readJobLogTail(id, maxLines = 80) {
+    if (!id) return '';
+    try {
+      const lines = fs.readFileSync(path.join(jobsDir, id + '.log'), 'utf8').split(/\r?\n/);
+      return lines.slice(-maxLines).join('\n');
+    } catch { return ''; }
+  }
+
   async function handleApi(req, res, url) {
     const p = url.pathname;
     const q = Object.fromEntries(url.searchParams.entries());
@@ -832,6 +861,52 @@ function createViewerServer(options = {}) {
     if (req.method === 'GET' && tableMatch) {
       const name = decodeURIComponent(tableMatch[1]);
       await sendJson(req, res, 200, queries.browseTable(name, q));
+      return;
+    }
+
+    if (req.method === 'GET' && p === '/api/jobs/status') {
+      const state = readJobState();
+      await sendJson(req, res, 200, {
+        enabled: !!readJobToken(),
+        jobs: JOB_DEFS,
+        state,
+        log_tail: state ? readJobLogTail(state.id) : '',
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && p === '/api/jobs/start') {
+      if (!readJobToken()) {
+        await sendError(req, res, 503, 'ジョブ機能が無効です（job-token がありません）');
+        return;
+      }
+      if (!jobTokenOk(req)) {
+        await sendError(req, res, 401, 'トークンが違います');
+        return;
+      }
+      const body = await readJsonBody(req);
+      const job = String(body.job || '');
+      if (!JOB_DEFS[job]) {
+        await sendError(req, res, 400, '不明なジョブです');
+        return;
+      }
+      const cur = readJobState();
+      if (cur && cur.state === 'running') {
+        await sendError(req, res, 409, 'ジョブ実行中です: ' + (cur.label || cur.job));
+        return;
+      }
+      const id = new Date().toISOString().replace(/[:.]/g, '-') + '-' + crypto.randomBytes(3).toString('hex');
+      fs.mkdirSync(jobsDir, { recursive: true });
+      const unit = 'tlikes-job-' + id.replace(/[^a-zA-Z0-9-]/g, '-');
+      const runner = path.join(__dirname, 'job-runner.js');
+      const child = spawn(
+        'systemd-run',
+        ['--user', '--collect', '--unit=' + unit, process.execPath, runner, '--job', job, '--id', id, '--db', dbPath],
+        { detached: true, stdio: 'ignore' }
+      );
+      child.on('error', () => {});
+      child.unref();
+      await sendJson(req, res, 202, { id, job, label: JOB_DEFS[job] });
       return;
     }
 

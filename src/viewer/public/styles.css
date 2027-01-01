@@ -1771,3 +1771,10 @@ pre.json {
   .dash-cards { grid-template-columns: 1fr; }
   .dash-range { width: 100%; flex-wrap: wrap; }
 }
+
+.jobs-panel .jobs-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin: .5rem 0; }
+.jobs-panel .jobs-token { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--muted); }
+.jobs-panel .jobs-token input { padding: .4rem .6rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--stage); color: var(--text); min-width: 16rem; }
+.jobs-panel .jobs-status { margin: .4rem 0; font-size: .9rem; word-break: break-word; }
+.jobs-panel .jobs-log { max-height: 320px; overflow: auto; background: var(--lift); border: 1px solid var(--line); border-radius: 8px; padding: .6rem; font-family: var(--mono); font-size: .75rem; white-space: pre-wrap; word-break: break-all; }
+.jobs-panel button[disabled] { opacity: .45; }
